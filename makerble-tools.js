@@ -155,7 +155,7 @@ export function buildTools(api) {
             properties: { name: { type: "string" }, choices: { type: "array", items: { type: "string" } } },
             required: ["name", "choices"],
           },
-          outcome_id: { type: "number", description: "The Outcome (from makerble_search_library, or makerble_create_outcome) that this Metric measures" },
+          outcome_id: { type: "number", description: "The Outcome (from makerble_search_library, or makerble_create_outcome) that this Metric measures. Optional while the Survey groups its questions under its automatic Outcome (automatic_outcome, on by default for a new Survey): leave it out and the Metric goes under that Outcome" },
           unit_id: { type: "number", description: "Value only: the Unit, e.g. hours (optional)" },
           success_direction: { type: "string", enum: ["top to bottom", "bottom to top", "none"] },
           description: { type: "string" },
@@ -165,7 +165,7 @@ export function buildTools(api) {
             additionalProperties: { type: "integer" },
           },
         },
-        required: ["name", "metric_type", "default_question", "outcome_id"],
+        required: ["name", "metric_type", "default_question"],
       },
       new_field: {
         type: "object",
@@ -8919,7 +8919,14 @@ export function buildTools(api) {
         "Custom Field, activity_tracker_id for an Activity tracker / Change) or defines a new one: new_metric " +
         "(name, metric_type scale, value or binary, default_question; a scale Metric also needs list_id for " +
         "an existing List / Ratio Set or list {name, choices} for a new one; outcome_id for the Outcome it measures; optional unit_id, success_direction) or new_field (field_name, field_data_type; section_title makes a heading). Prefer " +
-        "reusing a Metric and List: results recorded against a copy don't add up with the original. Typical " +
+        "reusing a Metric and List: results recorded against a copy don't add up with the original. " +
+        "\nOutcomes: unless you send automatic_outcome: false, the Survey gets its own Outcome named after it (numbered if " +
+        "the organisation already has one with that name, e.g. 'Feedback Questionnaire (2)'), and a new_metric that " +
+        "leaves out outcome_id goes under it. This keeps the Survey's questions out of the organisation's shared " +
+        "Outcomes, so projects using the Survey don't pick up unrelated Indicators. Give outcome_id only when an " +
+        "existing Outcome is the right home for most of its Indicators; send automatic_outcome: false only when every " +
+        "new Metric has an outcome_id. " +
+        "\nTypical " +
         "workflow: search the library for each question's Metric, List or Field, then call this once with the " +
         "reused ids and only the missing items defined inline. Nothing is created unless everything is: an " +
         "invalid question creates nothing and the error names it (e.g. 'Question 3: ...'). If a new Metric, " +
@@ -8953,7 +8960,7 @@ export function buildTools(api) {
         "Metric only if it already has points). The bands must cover every possible total with no gaps or overlaps. " +
         "Look for a published instrument with makerble_explore_surveys first. " +
         "\nReturns data: the Survey as makerble_get_library_item shows it (id, type 'survey', name, owner, " +
-        "intervals, question_grids with each grid's heading, scoring, questions in order with the item behind each and any " +
+        "automatic_outcome and automatic_outcome_id, intervals, question_grids with each grid's heading, scoring, questions in order with the item behind each and any " +
         "by_interval, display_if and skip_to) and approved.",
       inputSchema: {
         type: "object",
@@ -8962,6 +8969,10 @@ export function buildTools(api) {
           name: { type: "string", description: "The Survey's name, e.g. 'Job readiness check-in'" },
           description: { type: "string", description: "What the Survey is for" },
           intro_message: { type: "string", description: "Shown to people before they start" },
+          automatic_outcome: {
+            type: "boolean",
+            description: "Default true: group the questions under one Outcome named after the Survey. False: every new_metric must give outcome_id",
+          },
           departments: { type: "array", items: { type: "string" }, description: "Cause area (Department) names, e.g. ['Health']" },
           causes: { type: "array", items: { type: "string" }, description: "Cause names, for the Explore filters" },
           sub_causes: { type: "array", items: { type: "string" }, description: "Sub Cause names" },
