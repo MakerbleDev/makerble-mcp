@@ -7890,17 +7890,23 @@ export function buildTools(api) {
       name: "makerble_get_colleague_capacity",
       description:
         "Get a colleague's (User's) capacity caps in one Organisation (Charity), and how much they have taken on, " +
-        "as in the Edit capacity popup on the Staff Availability page (CP-9146). Caps: max_per_day and max_per_week " +
-        "(appointments) and max_one_to_one_contacts (Contacts with an upcoming one-to-one appointment with them); " +
-        "null means no limit. usage gives appointments_today, appointments_this_week and ongoing_one_to_one_contacts, " +
-        "in the Organisation's time zone. An appointment is an event whose Event Format (event category) has an " +
-        "appointment_type (one_to_one or group, see makerble_get_event_format) where the colleague is an Event Worker. " +
+        "as in the Edit capacity popup on the Staff Availability page (CP-9146, CP-9386). There are two kinds of cap; " +
+        "null means no limit, and a colleague is fully booked on a day when they reach either.\n\n" +
+        "Sessions: every event in the Organisation where the colleague is an Event Worker, group sessions and " +
+        "appointments alike. Capped by max_sessions_per_day and max_sessions_per_week.\n" +
+        "Appointments: events whose Event Format (event category) has the Appointment type (appointment_type " +
+        "one_to_one; see makerble_get_event_format). An appointment is with one Contact and can have more than one " +
+        "staff member: it counts once for each of its Event Workers. Group sessions are not appointments. Capped by " +
+        "max_per_day and max_per_week, and by max_one_to_one_contacts (Contacts with an upcoming appointment with them).\n\n" +
+        "usage gives sessions_today, sessions_this_week, appointments_today, appointments_this_week and " +
+        "ongoing_one_to_one_contacts, in the Organisation's time zone (weeks run Monday to Sunday). " +
         "Use it to tell whether a colleague is fully booked before assigning them to an event or a new Contact. " +
         "Anyone who sees the colleague on Staff Availability can read this: the colleague themselves, their Team " +
         "Leaders, Project Editors of their Projects and Organisation Admins (Charity Editors). can_edit says whether " +
         "the signed-in user may change the caps with makerble_set_colleague_capacity. 403 if they can't see the " +
         "colleague, 404 for an Organisation they aren't in. " +
-        "Returns { user_id, charity_id, max_per_day, max_per_week, max_one_to_one_contacts, can_edit, usage }.",
+        "Returns { user_id, charity_id, max_sessions_per_day, max_sessions_per_week, max_per_day, max_per_week, " +
+        "max_one_to_one_contacts, can_edit, usage }.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7916,8 +7922,12 @@ export function buildTools(api) {
       name: "makerble_set_colleague_capacity",
       description:
         "Set a colleague's (User's) capacity caps in one Organisation (Charity), as Edit capacity on the Staff " +
-        "Availability page does (CP-9146): max_per_day and max_per_week (appointments) and max_one_to_one_contacts " +
-        "(Contacts with an upcoming one-to-one appointment with them). Only the caps you send change; send null to " +
+        "Availability page does (CP-9146, CP-9386). Session caps, max_sessions_per_day and max_sessions_per_week, " +
+        "count every event the colleague is an Event Worker on, group or appointment. Appointment caps, max_per_day " +
+        "and max_per_week, count only events whose Event Format has the Appointment type (one_to_one), once for each " +
+        "Event Worker; max_one_to_one_contacts caps the Contacts with an upcoming appointment with them. For example, " +
+        "6 sessions a day and 4 appointments a day lets a colleague run 2 group sessions and 4 appointments. Only the " +
+        "caps you send change; send null to " +
         "remove a limit. Whole numbers from 0 to 1000. Only an Organisation Admin (Charity Editor), or a Team Leader " +
         "of a Team the colleague is in, may set them; a colleague can't set their own (403). Invalid values return 422 " +
         "with errors. Returns the same as makerble_get_colleague_capacity.",
@@ -7926,9 +7936,11 @@ export function buildTools(api) {
         properties: {
           user_id: { type: "number", description: "The colleague (User) ID" },
           organisation_id: { type: "number", description: "The Organisation (Charity) ID" },
+          max_sessions_per_day: { type: ["number", "null"], description: "Maximum sessions (any event they are an Event Worker on) a day, or null for no limit" },
+          max_sessions_per_week: { type: ["number", "null"], description: "Maximum sessions (any event they are an Event Worker on) a week, or null for no limit" },
           max_per_day: { type: ["number", "null"], description: "Maximum appointments a day, or null for no limit" },
           max_per_week: { type: ["number", "null"], description: "Maximum appointments a week, or null for no limit" },
-          max_one_to_one_contacts: { type: ["number", "null"], description: "Maximum ongoing one-to-one Contacts, or null for no limit" },
+          max_one_to_one_contacts: { type: ["number", "null"], description: "Maximum ongoing Contacts with appointments, or null for no limit" },
         },
         required: ["user_id", "organisation_id"],
       },
@@ -7943,9 +7955,9 @@ export function buildTools(api) {
         "preparation and debrief times, fits inside the colleague's availability on the Staff Availability page " +
         "(respecting its Event Format and Project restrictions), overlaps none of their unavailability (leave, " +
         "sickness, training; see makerble_list_unavailability) and none of their Event Worker assignments (each padded " +
-        "by its own Event Format's preparation and debrief times), and is on a day and in a week below their caps " +
-        "(see makerble_get_colleague_capacity). A colleague at their limit of one-to-one Contacts has no free " +
-        "one-to-one slots at all. Starts fall on the quarter hour, in the Organisation's time zone. The Event Format " +
+        "by its own Event Format's preparation and debrief times), and is on a day and in a week below their session " +
+        "caps and, for an appointment Event Format, their appointment caps (see makerble_get_colleague_capacity). A " +
+        "colleague at their limit of appointment Contacts has no free appointment slots at all. Starts fall on the quarter hour, in the Organisation's time zone. The Event Format " +
         "needs a Default length (422 without one; see makerble_get_event_format).\n\n" +
         "By default it returns single free slots from today for 8 weeks. Pass weekly_sessions to plan a recurring " +
         "appointment: each weekly time (e.g. Mondays 10:00) is returned once, from the first date on which every one " +
