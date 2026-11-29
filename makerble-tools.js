@@ -6760,6 +6760,7 @@ export function buildTools(api) {
         "Only Organisation Admins can see this list: anyone else gets 403 'Only an Organisation Admin " +
         "can list Event Formats.' Pass charity_id to list one organisation's formats. " +
         "Each item returns id, name, is_default (one of the formats every organisation starts with), " +
+        "is_organisation_default (the organisation's chosen default format, added to a Project whenever events are turned on there), " +
         "charity_id, events_count (events using it), projects_count (projects it is added to), " +
         "can_delete and delete_blocked_reason (why it can't be deleted yet, or null). Use it to find the " +
         "id for makerble_get_event_format, makerble_update_event_format and makerble_delete_event_format, and to tell " +
@@ -6786,7 +6787,7 @@ export function buildTools(api) {
         "organisation can read it (others get 403; another organisation's returns 404). Find the id with " +
         "makerble_list_event_formats. Use it to check whether a format is a one-to-one or group appointment " +
         "and how long its appointments last. " +
-        "Returns the Event Format: id, name, is_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -6811,7 +6812,7 @@ export function buildTools(api) {
         "cancellation_guest_status_id (one of its Guest Statuses, usually Cancelled). " +
         "To use it in a Project afterwards, add it to the Project in Makerble. " +
         "Invalid settings return 422 with errors listing each problem. " +
-        "Returns the Event Format: id, name, is_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -6847,8 +6848,12 @@ export function buildTools(api) {
         "for Not an appointment), its default length, and the preparation and debrief time either side, or turn " +
         "on the 'Add to Calendar' email to guests and whether they can cancel from it. Remove the cancellation " +
         "Guest Status from guest_status_ids only after setting allow_guests_to_cancel to false. " +
+        "Set is_organisation_default to true to make this the organisation's default Event Format, as Make default on the " +
+        "Manage Event Formats page does: Makerble adds the default to a Project whenever events are turned on there (on " +
+        "Project Preferences, by adding the Events app, or by a Project Automation), so the Project's staff can create events " +
+        "straight away. It moves from any other format (an organisation has at most one); false stops this being the default. " +
         "Invalid settings return 422 with errors, e.g. a default length not in 5-minute steps. " +
-        "Returns the Event Format: id, name, is_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -6868,6 +6873,7 @@ export function buildTools(api) {
           send_add_to_calendar_email: { type: "boolean", description: "Email each guest (Contact) added to an event of this format, confirming the booking with links to add it to Google Calendar or their own calendar. The organisation must have email messaging turned on (422 otherwise)" },
           allow_guests_to_cancel: { type: "boolean", description: "Add a link to that email that lets the guest cancel. Only kept while send_add_to_calendar_email is true" },
           cancellation_guest_status_id: { type: ["number", "null"], description: "The Guest Status (event state) a guest who cancels is moved to, usually the organisation's 'Cancelled'. Required when allow_guests_to_cancel is true, and must be one of this Event Format's Guest Statuses" },
+          is_organisation_default: { type: "boolean", description: "true makes this the organisation's default Event Format, added to a Project whenever events are turned on there (moving it from any other format); false stops it being the default" },
         },
         required: ["id"],
       },
