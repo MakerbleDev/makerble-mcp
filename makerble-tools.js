@@ -5001,6 +5001,10 @@ export function buildTools(api) {
         "On a Progress Board (destination 'progress_boards', a Change or an Indicator only, with project_id or bundle_id) it becomes the board's last card, showing that Project's or Album's results; " +
         "you must have created the board or be one of its Board Admins. Leave out target_id to create a new Managed Progress Board " +
         "named \"<your name>'s Progress Board\" for the Project's Organisation with the card on it; this returns {added: true, data: {id, name}}. " +
+        "An Outcome added to a Project or Impact Framework brings all of its Indicators (Metrics) unless you pass indicator_ids: " +
+        "then only those Indicators of the Outcome are added, and Indicators added to the Outcome later don't join that Project. " +
+        "Use makerble_list_outcome_indicators to see the Outcome's Indicators; scale Indicators that share a List make the Outcome's " +
+        "spider plot, so pick at least 3 of them together. An id that isn't an Indicator of the Outcome you can see is refused and nothing is added. " +
         "Workflow: (1) makerble_list_metric_destinations with destination 'projects' to find the Project's id (target_id) " +
         "(or the Impact Framework's id) and check it isn't already added. (2) makerble_add_metric_to. Returns {added: true}.",
       inputSchema: {
@@ -5013,11 +5017,17 @@ export function buildTools(api) {
           column: { type: "string", enum: ["activities", "engagement", "potential", "behaviour", "growth"], description: "For a Cohort or Workflow Tracker: the Impact Scorecard column to put it in (default engagement)" },
           project_id: { type: "number", description: "For progress_boards: the Project whose results the card shows" },
           bundle_id: { type: "number", description: "For progress_boards: the Album (Bundle) whose results the card shows, instead of a Project" },
+          indicator_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "For an Outcome added to projects or impact_frameworks: only these of its Indicators (Metrics). Leave out to add all of them",
+          },
         },
         required: ["metric_type", "metric_id", "destination"],
       },
-      handler: ({ metric_type, metric_id, destination, target_id, project_id, bundle_id, column }) =>
-        post(metricDestinationPath(metric_type, metric_id, destination, target_id, { project_id, bundle_id, column })),
+      handler: ({ metric_type, metric_id, destination, target_id, project_id, bundle_id, column, indicator_ids }) =>
+        post(metricDestinationPath(metric_type, metric_id, destination, target_id, { project_id, bundle_id, column }),
+          indicator_ids ? { indicator_ids } : null),
     },
 
     {
@@ -9237,7 +9247,11 @@ export function buildTools(api) {
         "outputs' or 'Participation outputs'; or outcome_id or new_outcome {title, description} for an " +
         "Outcome in 'Short-term outcomes', 'Medium-term outcomes' or 'Long-term outcomes'. An Outcome entry " +
         "can also have new_metrics: Metrics (Indicators) measuring it, each {name, metric_type scale, value " +
-        "or binary, default_question; a scale Metric needs list_id or list {name, choices}}. At most 50 " +
+        "or binary, default_question; a scale Metric needs list_id or list {name, choices}}. An Outcome entry " +
+        "can also have indicator_ids, existing Metrics: for a reused Outcome, the framework takes only those of " +
+        "its Metrics (plus its new_metrics) instead of all of them, so projects using it aren't filled with " +
+        "Metrics they don't need; for a new Outcome, those Metrics are linked to it as they are, not copied. " +
+        "Each must be a Metric you can see, and for a reused Outcome one of its own (404 otherwise). At most 50 " +
         "entries and new Metrics together. Nothing is created unless everything is: an invalid entry creates " +
         "nothing and the error names it ('Entry 2: ...'). If a new tracker, Outcome, Metric or List has the " +
         "same or a near-identical name to one in the organisation or the public library, nothing is created " +
@@ -9301,6 +9315,11 @@ export function buildTools(api) {
                     },
                     required: ["name", "metric_type", "default_question"],
                   },
+                },
+                indicator_ids: {
+                  type: "array",
+                  items: { type: "number" },
+                  description: "Outcome entries only: existing Metrics (Indicators). For outcome_id, only these of its Metrics are taken; for new_outcome, they are linked to it",
                 },
               },
               required: ["stage"],
