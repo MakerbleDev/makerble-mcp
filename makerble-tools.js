@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 379 Makerble MCP tool definitions.
+ * All 382 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -5983,6 +5983,142 @@ export function buildTools(api) {
       handler: async ({ id, charity_id }) => {
         await del(`/framework_links/${id}?charity_id=${encodeURIComponent(charity_id)}`);
         return { deleted: true, id };
+      },
+    },
+
+    {
+      name: "makerble_explore_financial_values",
+      description:
+        "Search the Financial Values you may use, or read one in full. A Financial Value is a published money value " +
+        "for an outcome, e.g. \"Moving into work: £1,234 a year\" from HACT, that a project puts against its Metrics " +
+        "(Changes and Indicators) on its Financial Value calculator to show the value its work creates. Its amount is " +
+        "per person, in the currency of its country. You see your own, your organisations', those shared with you " +
+        "and those shared with everyone: the same ones the calculator lets you choose. Check here before " +
+        "makerble_create_financial_value so you don't create a duplicate.\n" +
+        "With id, returns that Financial Value. Otherwise returns { page, page_size, page_count, total_count, data: [{ id, " +
+        "name, code, amount, currency, year, country, category { id, name } (its Methodology), sources [{ id, name }], " +
+        "publisher, short_description, calculation_description, verified, owner_type ('Organisation' or 'User'), " +
+        "owner_id, privacy, project_ids, created_at, updated_at }] }, by name. privacy is who may use it: " +
+        "only_project_colleagues (only in project_ids), only_charity_colleagues, charity_plus_network or everyone. " +
+        "verified means Makerble has checked it. Errors: 404 for one you may not use.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "Read this Financial Value. Leave out to search." },
+          search: { type: "string", description: "Part of the name or code, case-insensitive, e.g. \"employment\"" },
+          category_id: { type: "number", description: "Only this Methodology (Financial Value Category)" },
+          source_id: { type: "number", description: "Only those from this Source, e.g. HACT" },
+          country_id: { type: "number", description: "Only those for this country" },
+          verified: { type: "boolean", description: "true for only those Makerble has checked, false for only unchecked ones" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+          last_synced_datetime: { type: "string", description: "Only those changed since this time (ISO 8601)" },
+        },
+      },
+      handler: ({ id, ...params }) => (id ? get(`/financial_values/${id}`) : get("/financial_values", params)),
+    },
+
+    {
+      name: "makerble_create_financial_value",
+      description:
+        "Create a Financial Value: a published money value per person for an outcome, e.g. \"Moving into work: " +
+        "£1,234 a year\", that a project can put against its Metrics with makerble_set_project_financial_values. " +
+        "Search makerble_explore_financial_values first: if a suitable one exists, use it instead. Its amount is in the " +
+        "currency of its country. category, sources and country are names that must already exist in Makerble; if " +
+        "one doesn't match, nothing is made and the error says which, so ask the user for the right name. It belongs " +
+        "to the organisation you name (one you are an Organisation Admin of), or to you if you name none. privacy " +
+        "says who may use it; give project_ids only for 'Project colleagues only'. " +
+        "Returns the new Financial Value, as makerble_explore_financial_values does. Errors: 403 for an organisation " +
+        "you can't edit; 422 with errors for anything else, and existing_id when its owner already has a Financial " +
+        "Value with this name.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "What it values, e.g. \"Moving into work\"" },
+          amount: { type: "number", description: "The value per person, a number with no currency symbol, e.g. 1234.5" },
+          year: { type: "number", description: "The year the value applies to, e.g. 2023" },
+          country: { type: "string", description: "The country it applies to, by name, e.g. \"United Kingdom\". Sets its currency." },
+          privacy: {
+            type: "string",
+            enum: ["Project colleagues only", "Organisation colleagues only", "Network & organisation colleagues only", "Everyone"],
+            description: "Who may use it",
+          },
+          organisation_id: { type: "number", description: "The organisation that will own it. Leave out to make it your own." },
+          project_ids: { type: "array", items: { type: "number" }, description: "Project colleagues only: the projects whose colleagues may use it" },
+          code: { type: "string", description: "A reference code of letters and numbers only, e.g. \"HACT123\"" },
+          category: { type: "string", description: "The name of its Methodology (Financial Value Category)" },
+          sources: { type: "array", items: { type: "string" }, description: "Names of the Sources it comes from, e.g. \"HACT\"" },
+          publisher: { type: "string", description: "The web address of the source" },
+          short_description: { type: "string", description: "One or two sentences on what it values" },
+          calculation_description: { type: "string", description: "How the value was calculated; simple HTML allowed" },
+        },
+        required: ["name", "amount", "year", "country", "privacy"],
+      },
+      handler: (p) => post("/financial_values", p),
+    },
+
+    {
+      name: "makerble_set_project_financial_values",
+      description:
+        "See or change which Financial Values a project puts against its Metrics on its Financial Value calculator " +
+        "(project, More Options, Financial Values), and the financial value its work has created. Each Metric " +
+        "(a Change or an Indicator the project tracks or records in its Stories) can have several Financial Values; " +
+        "the project's financial value is each Metric's result times the amounts of its Financial Values, as on the " +
+        "Financial Calculator tile, added up separately for each currency. Only a Project Manager or Organisation " +
+        "Admin of the project may use this.\n" +
+        "attach puts Financial Values against Metrics (it also turns on the project's Financial Calculator); detach " +
+        "takes them off by attachment id. Leave both out to just read. Attaching one that is already there only " +
+        "changes its colour. A Financial Value shared with Project colleagues only can only be used in its projects.\n" +
+        "Workflow: (1) makerble_get_project or makerble_list_indicators for the project's Metric ids; " +
+        "(2) makerble_explore_financial_values (or makerble_create_financial_value); (3) this tool.\n" +
+        "Returns { project_id, financial_calculator_enabled, totals: [{ currency, symbol, amount }], page, page_size, " +
+        "page_count, total_count, data: [{ id (the attachment id), metric_type, metric_id, metric_name, color, " +
+        "financial_value { id, name, amount, currency }, quantity (the Metric's result), sub_total, created_at }] }, " +
+        "plus errors[] for any attach or detach that was refused. Errors: 403 if you can't use the calculator; 404 " +
+        "for a project outside your organisations.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number", description: "The project" },
+          attach: {
+            type: "array",
+            description: "Financial Values to put against Metrics",
+            items: {
+              type: "object",
+              properties: {
+                metric_type: { type: "string", enum: ["Change", "Indicator"] },
+                metric_id: { type: "number" },
+                financial_value_id: { type: "number", description: "From makerble_explore_financial_values" },
+                color: { type: "string", description: "Optional hex colour for the Metric's slice, e.g. \"#36ac9a\"" },
+              },
+              required: ["metric_type", "metric_id", "financial_value_id"],
+            },
+          },
+          detach: { type: "array", items: { type: "number" }, description: "Attachment ids (data[].id) to take off" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+        },
+        required: ["project_id"],
+      },
+      handler: async ({ project_id, attach = [], detach = [], page, per_page }) => {
+        const path = `/projects/${project_id}/financial_values`;
+        const errors = [];
+        for (const item of attach) {
+          try {
+            await post(path, item);
+          } catch (error) {
+            errors.push({ attach: item, error: error.message });
+          }
+        }
+        for (const id of detach) {
+          try {
+            await del(`${path}/${id}`);
+          } catch (error) {
+            errors.push({ detach: id, error: error.message });
+          }
+        }
+        const result = await get(path, { page, per_page });
+        return errors.length ? { ...result, errors } : result;
       },
     },
 
