@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 368 Makerble MCP tool definitions.
+ * All 373 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -1644,6 +1644,125 @@ export function buildTools(api) {
         },
       },
       handler: (p) => get("/flags", p),
+    },
+
+    {
+      name: "makerble_list_labels",
+      description:
+        "List the Labels (Story Labels) of your organisations. Organisations use Labels to code Stories and survey " +
+        "responses by theme for qualitative analysis, e.g. \"Housing\" or \"Improved confidence\". These are the Labels " +
+        "the Label popup on a Story offers. Use an id with makerble_label_story or makerble_list_label_stories. " +
+        "Check here before makerble_create_label so you don't create a duplicate. " +
+        "privacy is who may open the Label's page: 'only_charity_colleagues' or 'everyone'. " +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, name, color, charity_id, user_id, privacy, " +
+        "created_at, updated_at }] }, by name.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "Only this organisation's Labels. Leave out for all your organisations." },
+          search: { type: "string", description: "Part of a Label's name, case-insensitive" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+          last_synced_datetime: { type: "string" },
+        },
+      },
+      handler: (p) => get("/labels", p),
+    },
+
+    {
+      name: "makerble_create_label",
+      description:
+        "Create a Label (Story Label) for one of your organisations, to code Stories and survey responses by theme. " +
+        "Workflow for setting up a coding frame: (1) makerble_list_labels to see what exists; (2) this tool for each " +
+        "missing theme; (3) makerble_label_story to apply them. " +
+        "Returns the Label { id, name, color, charity_id, user_id, privacy, created_at, updated_at }. " +
+        "Errors: 403 for an organisation you aren't in; 422 for a blank name, a name over 255 characters, a colour " +
+        "that isn't #rrggbb or an unknown privacy.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation (Charity) that owns the Label" },
+          name: { type: "string", description: "The theme, e.g. \"Housing\"" },
+          color: { type: "string", description: "Hex colour such as #36ac9a. Default #3595d5." },
+          privacy: {
+            type: "string",
+            enum: ["only_charity_colleagues", "everyone"],
+            description: "Who may open the Label's page. Default only_charity_colleagues.",
+          },
+        },
+        required: ["charity_id", "name"],
+      },
+      handler: (p) => post("/labels", p),
+    },
+
+    {
+      name: "makerble_update_label",
+      description:
+        "Rename a Label (Story Label), change its colour or privacy, or move it to another of your organisations. " +
+        "Only the fields you send change. Returns the Label as makerble_create_label does. " +
+        "Errors: 404 for a Label that isn't one of your organisations'; 403 for moving it to an organisation you " +
+        "aren't in; 422 for invalid values.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Label, from makerble_list_labels" },
+          name: { type: "string" },
+          color: { type: "string", description: "Hex colour such as #36ac9a" },
+          privacy: { type: "string", enum: ["only_charity_colleagues", "everyone"] },
+          charity_id: { type: "number", description: "Move the Label to this organisation" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...body }) => patch(`/labels/${id}`, body),
+    },
+
+    {
+      name: "makerble_label_story",
+      description:
+        "Add Labels (Story Labels) to a Story or survey response, or take them off. Use it to code a Story by theme " +
+        "after reading it with makerble_get_story; find Label ids with makerble_list_labels. Adding a Label the Story " +
+        "already has, or removing one it hasn't got, changes nothing. You can only label Stories you can see and use " +
+        "your own organisations' Labels. " +
+        "Returns { story_id, label_ids }: the Labels of your organisations now on the Story. " +
+        "Errors: 404 for a Story you can't see or a Label that isn't one of your organisations'.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          story_id: { type: "number", description: "The Story (or survey response)" },
+          add_label_ids: { type: "array", items: { type: "number" }, description: "Labels to add" },
+          remove_label_ids: { type: "array", items: { type: "number" }, description: "Labels to take off" },
+        },
+        required: ["story_id"],
+      },
+      handler: async ({ story_id, add_label_ids = [], remove_label_ids = [] }) => {
+        if (!add_label_ids.length && !remove_label_ids.length) {
+          throw new McpError(ErrorCode.InvalidParams, "Give add_label_ids or remove_label_ids.");
+        }
+        const path = `/stories/${story_id}/labels`;
+        let result;
+        for (const label_id of add_label_ids) result = await post(path, { label_id });
+        for (const label_id of remove_label_ids) result = await del(path, { label_id });
+        return { story_id: result.story_id, label_ids: result.label_ids };
+      },
+    },
+
+    {
+      name: "makerble_list_label_stories",
+      description:
+        "List the Stories and survey responses with a Label (Story Label) that you can see, newest first: the Label " +
+        "page's Find labelled stories, as ids and dates only. Read one with makerble_get_story. " +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, actual_created_at, created_at, labelled_at }] }. " +
+        "Errors: 404 for a Label that isn't one of your organisations'.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Label, from makerble_list_labels" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...params }) => get(`/labels/${id}/stories`, params),
     },
 
     {
