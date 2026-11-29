@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 375 Makerble MCP tool definitions.
+ * All 379 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -1084,6 +1084,84 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_list_label_outcomes",
+      description:
+        "List the Outcomes a Label (Story Label) evidences. Stories and survey responses with a Label show under the " +
+        "Outcomes it evidences on a Project's Results Canvas, so linking Labels to Outcomes puts qualitative evidence " +
+        "next to the numbers. Returns { page, page_size, page_count, total_count, label_id, data: [{ id, title, " +
+        "project_count, editable }] }; editable is false for an Outcome you can't edit, whose link you can't remove. " +
+        "Errors: 404 for a Label that isn't one of your organisations'.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          label_id: { type: "number", description: "The Label, from makerble_list_labels" },
+          page: { type: "number" },
+          per_page: { type: "number" },
+        },
+        required: ["label_id"],
+      },
+      handler: ({ label_id, ...params }) => get(`/labels/${label_id}/outcomes`, params),
+    },
+
+    {
+      name: "makerble_set_label_outcomes",
+      description:
+        "Set which Outcomes a Label (Story Label) evidences. outcome_ids replaces the links you may change: pass every " +
+        "Outcome the Label should evidence, or [] to unlink them all. Links to Outcomes you can't edit are kept. You can " +
+        "only link Outcomes you can edit (find them with makerble_list_outcomes). Linking from the Outcome side " +
+        "(makerble_set_outcome_labels) edits the same links. " +
+        "Workflow for qualitative evidence: (1) makerble_list_labels; (2) makerble_list_outcomes; (3) this tool. " +
+        "Returns the same as makerble_list_label_outcomes. " +
+        "Errors: 404 for a Label that isn't one of your organisations'; 422 for an Outcome you can't edit.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          label_id: { type: "number", description: "The Label, from makerble_list_labels" },
+          outcome_ids: { type: "array", items: { type: "number" }, description: "Every Outcome the Label should evidence" },
+        },
+        required: ["label_id", "outcome_ids"],
+      },
+      handler: ({ label_id, outcome_ids }) => put(`/labels/${label_id}/outcomes`, { outcome_ids: outcome_ids.length ? outcome_ids : [""] }),
+    },
+
+    {
+      name: "makerble_list_outcome_labels",
+      description:
+        "List the Labels (Story Labels) that evidence an Outcome. Only your organisations' Labels are listed; other " +
+        "organisations' Labels on the same Outcome are counted in other_label_count. " +
+        "Returns { page, page_size, page_count, total_count, outcome_id, editable, other_label_count, data: [Label] }, " +
+        "where editable says whether you may change the Outcome's Labels. Errors: 404 for an Outcome you can't see.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          outcome_id: { type: "number", description: "The Outcome, from makerble_list_outcomes" },
+          page: { type: "number" },
+          per_page: { type: "number" },
+        },
+        required: ["outcome_id"],
+      },
+      handler: ({ outcome_id, ...params }) => get(`/outcomes/${outcome_id}/labels`, params),
+    },
+
+    {
+      name: "makerble_set_outcome_labels",
+      description:
+        "Set which of your organisations' Labels (Story Labels) evidence an Outcome. label_ids replaces them: pass every " +
+        "Label that should evidence the Outcome, or [] to unlink them all. Other organisations' Labels are kept. You must " +
+        "be able to edit the Outcome. Returns the same as makerble_list_outcome_labels. " +
+        "Errors: 403 for an Outcome you can't edit; 404 for one you can't see; 422 for a Label that isn't your organisations'.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          outcome_id: { type: "number", description: "The Outcome, from makerble_list_outcomes" },
+          label_ids: { type: "array", items: { type: "number" }, description: "Every Label that should evidence the Outcome" },
+        },
+        required: ["outcome_id", "label_ids"],
+      },
+      handler: ({ outcome_id, label_ids }) => put(`/outcomes/${outcome_id}/labels`, { label_ids: label_ids.length ? label_ids : [""] }),
+    },
+
+    {
       name: "makerble_get_project_results",
       description:
         "Get the figures shown on Projects' Results Canvas (the Results panel on a Project page): one entry per " +
@@ -1100,6 +1178,9 @@ export function buildTools(api) {
         "each person once: use those for 'how many people'. anonymous_count is what was recorded with no Contact " +
         "tagged. target, target_deadline and percent_of_target appear when the Project has a target: target " +
         "deadlines dated in the timeframe are added up, otherwise the Project's own target is used. " +
+        "\nlabel_results lists each Label (Story Label) that evidences one of the Projects' Outcomes: label_id, " +
+        "label_name, outcome_id, outcome_name, story_count (Stories and survey responses with the Label dated in the " +
+        "timeframe) and target (the Label's deadline targets dated in it). " +
         "\nWorkflow: (1) makerble_list_projects → project_ids (omit to cover every Project you can view). " +
         "(2) Call this tool with start_date / end_date for the period (omit both for all time); Stories count by " +
         "their date. (3) group_by 'month' for a trend or 'project' to compare Projects; each tracker then has a " +
