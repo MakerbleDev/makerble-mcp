@@ -155,7 +155,7 @@ export function buildTools(api) {
             properties: { name: { type: "string" }, choices: { type: "array", items: { type: "string" } } },
             required: ["name", "choices"],
           },
-          outcome_id: { type: "number", description: "The Outcome (from makerble_search_library, or makerble_create_outcome) that this Metric measures. Optional while the Survey groups its questions under its automatic Outcome (automatic_outcome, on by default for a new Survey): leave it out and the Metric goes under that Outcome" },
+          outcome_id: { type: "number", description: "The Outcome (from makerble_search_library, or makerble_create_outcome) that this Metric measures. Reuse an existing Outcome when one fits. Leave it out to put the Metric under an Outcome named after the Survey, made if needed (unless automatic_outcome is false)" },
           unit_id: { type: "number", description: "Value only: the Unit, e.g. hours (optional)" },
           success_direction: { type: "string", enum: ["top to bottom", "bottom to top", "none"] },
           description: { type: "string" },
@@ -8920,12 +8920,11 @@ export function buildTools(api) {
         "(name, metric_type scale, value or binary, default_question; a scale Metric also needs list_id for " +
         "an existing List / Ratio Set or list {name, choices} for a new one; outcome_id for the Outcome it measures; optional unit_id, success_direction) or new_field (field_name, field_data_type; section_title makes a heading). Prefer " +
         "reusing a Metric and List: results recorded against a copy don't add up with the original. " +
-        "\nOutcomes: unless you send automatic_outcome: false, the Survey gets its own Outcome named after it (numbered if " +
-        "the organisation already has one with that name, e.g. 'Feedback Questionnaire (2)'), and a new_metric that " +
-        "leaves out outcome_id goes under it. This keeps the Survey's questions out of the organisation's shared " +
-        "Outcomes, so projects using the Survey don't pick up unrelated Indicators. Give outcome_id only when an " +
-        "existing Outcome is the right home for most of its Indicators; send automatic_outcome: false only when every " +
-        "new Metric has an outcome_id. " +
+        "\nOutcomes: give each new_metric the outcome_id of an existing Outcome when one fits (reusing Outcomes keeps " +
+        "the library tidy). A new_metric that leaves out outcome_id goes under an Outcome named after the Survey, made " +
+        "only when a question needs it (numbered if the organisation already has one with that name, e.g. 'Feedback " +
+        "Questionnaire (2)') and shared by every such question. Send automatic_outcome: false to require outcome_id " +
+        "on every new_metric. " +
         "\nTypical " +
         "workflow: search the library for each question's Metric, List or Field, then call this once with the " +
         "reused ids and only the missing items defined inline. Nothing is created unless everything is: an " +
@@ -8971,7 +8970,7 @@ export function buildTools(api) {
           intro_message: { type: "string", description: "Shown to people before they start" },
           automatic_outcome: {
             type: "boolean",
-            description: "Default true: group the questions under one Outcome named after the Survey. False: every new_metric must give outcome_id",
+            description: "Default true: a new_metric without outcome_id goes under an Outcome named after the Survey, made only if needed. False: every new_metric must give outcome_id",
           },
           departments: { type: "array", items: { type: "string" }, description: "Cause area (Department) names, e.g. ['Health']" },
           causes: { type: "array", items: { type: "string" }, description: "Cause names, for the Explore filters" },
