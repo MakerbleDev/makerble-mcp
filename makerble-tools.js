@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 368 Makerble MCP tool definitions.
+ * All 370 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -228,6 +228,13 @@ export function buildTools(api) {
   };
   const metricDestinationPath = (metricType, metricId, destination, targetId, context) =>
     `/metrics/${metricType}/${metricId}/destinations/${destination}${targetId ? `/${targetId}` : ""}${query(context)}`;
+  // A Measurement Plan is read and changed through its Impact Framework, or through a project for the project's Theory of Change.
+  const measurementPlanPath = ({ impact_framework_id, project_id }) => {
+    if (!impact_framework_id === !project_id) {
+      throw new McpError(ErrorCode.InvalidParams, "Pass exactly one of impact_framework_id or project_id.");
+    }
+    return project_id ? `/projects/${project_id}/measurement_plan` : `/impact_frameworks/${impact_framework_id}/measurement_plan`;
+  };
 
   return [
     // ── Authentication ────────────────────────────────────────────────────────
@@ -9427,6 +9434,102 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...params }) => get(`/impact_frameworks/${id}/missing_metrics`, params),
+    },
+
+    // ── Measurement Plan (CP-7987) ─────────────────────────────────────────────
+    {
+      name: "makerble_get_measurement_plan",
+      description:
+        "Reads a Measurement Plan: for each metric of an Impact Framework (a Template, an organisation's theory of change), " +
+        "why it is measured, how it is collected, how often and (on a project) who measures it. It is what the Measurement plan view " +
+        "of a framework page, or of a project's Results Canvas, shows. Pass impact_framework_id for an Impact Framework, or " +
+        "project_id for a project's Theory of Change (the framework that holds the project's own metrics); exactly one of them. " +
+        "Use it to answer 'how do we measure X?', to find which metrics still have no method or frequency, or before " +
+        "makerble_update_measurement_plan to get each metric's metric.type and metric.id. You must be able to view the framework, " +
+        "or be on the project or in its organisation; anything else answers 404. " +
+        "Returns {impact_framework: {id, name, project_id (null for a framework), can_edit (whether you may change the plan)}, " +
+        "page, page_size, page_count, total_count, data}. data is the rows in the framework's order, stage by stage, with an " +
+        "Outcome's Indicators together under it. Each row has metric {type: Change (an Activity or Attendance tracker), Indicator, " +
+        "CohortTracker, WorkflowTracker or FormulaTracker, id, name}, stage {id, name} (the Impact Scorecard column), " +
+        "outcome {id, title} (the Outcome an Indicator is measured under; null otherwise), kind (count, achievement, scale, " +
+        "quantity, indicator or tracker), description (why it is measured; the metric's own description until the plan gives " +
+        "one), frequency (every_occasion, start_and_end, start, end, weekly, monthly, quarterly, yearly, custom or null), " +
+        "custom_frequency, methods [{type: survey, timeline (posts on a Contact's timeline or the Newsfeed), event_register, " +
+        "spreadsheet (an import) or integration, survey: {id, name} for a Survey (Story Category), else null}] and " +
+        "assignees [{id, name}] (who measures it; always empty on a framework, whose colleagues are assigned on each project). " +
+        "frequency and methods are empty until someone plans them.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          impact_framework_id: { type: "number", description: "The Impact Framework (Template) whose plan to read. Give this or project_id" },
+          project_id: { type: "number", description: "The project whose Theory of Change plan to read, instead of impact_framework_id" },
+          page: { type: "number", description: "Page number (default 1)" },
+          per_page: { type: "number", description: "Rows per page (default 10, max 200)" },
+        },
+      },
+      handler: ({ impact_framework_id, project_id, ...params }) =>
+        get(measurementPlanPath({ impact_framework_id, project_id }), params),
+    },
+
+    {
+      name: "makerble_update_measurement_plan",
+      description:
+        "Changes the Measurement Plan for one metric of an Impact Framework (a Template) or of a project's Theory of Change: " +
+        "why it is measured (description), how often (frequency, with custom_frequency when it is custom), how it is collected " +
+        "(methods) and, on a project only, who measures it (assignee_user_ids). Pass impact_framework_id or project_id (exactly one), " +
+        "plus metric_type and metric_id as makerble_get_measurement_plan shows them in metric.type and metric.id. Give only the parts " +
+        "to change; the others stay as they are. Everything given is saved, or nothing is. " +
+        "methods replaces the metric's methods: survey_ids are Surveys (Story Categories) that already ask about the metric and are " +
+        "yours, your organisation's, the project's or already chosen; types are any of timeline (posts on a Contact's timeline or the " +
+        "Newsfeed), event_register, spreadsheet (an import) and integration. A tracker (CohortTracker, WorkflowTracker, FormulaTracker) " +
+        "can't be asked in a Survey. assignee_user_ids replaces who measures the metric, from the project's editors and reporters. " +
+        "Careful: a reporter assigned or unassigned here is also assigned or unassigned on the project's Assign Metrics page, so an " +
+        "unassigned reporter can no longer record that metric. On an Impact Framework, assignee_user_ids is refused, because " +
+        "colleagues are assigned on each project's plan. " +
+        "Permissions: on a framework, its creator or an Organisation Editor of its organisation; on a project, a Project Editor or an " +
+        "Organisation Editor. Someone who can read the plan but not edit it gets a 403 error (check can_edit first); a framework, " +
+        "project or metric you can't see is a 404; invalid input is a 422 with error saying why. " +
+        "Workflow: (1) makerble_get_measurement_plan to list the plan and pick the metric. (2) To collect the metric with a Survey, " +
+        "the Survey must already ask about it: if it doesn't, call makerble_add_metric_to with destination 'surveys' and the Survey's " +
+        "id as target_id first (find it with makerble_list_metric_destinations, destination 'surveys'). (3) makerble_update_measurement_plan " +
+        "with methods {survey_ids, types} and any other changes. Returns {impact_framework: {id, name, project_id, can_edit}, " +
+        "data: the metric's row as it now stands}, in the same shape as a row of makerble_get_measurement_plan.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          impact_framework_id: { type: "number", description: "The Impact Framework (Template) whose plan to change. Give this or project_id" },
+          project_id: { type: "number", description: "The project whose Theory of Change plan to change, instead of impact_framework_id" },
+          metric_type: { type: "string", enum: ["Change", "Indicator", "CohortTracker", "WorkflowTracker", "FormulaTracker"], description: "The row's metric.type" },
+          metric_id: { type: "number", description: "The row's metric.id" },
+          description: { type: "string", description: "Why the metric is measured (at most 2000 characters). An empty string clears it" },
+          frequency: {
+            type: "string",
+            enum: ["every_occasion", "start_and_end", "start", "end", "weekly", "monthly", "quarterly", "yearly", "custom", ""],
+            description: "How often it is measured. An empty string clears it",
+          },
+          custom_frequency: { type: "string", description: "The frequency in your own words, e.g. 'After each term'. Required when frequency is custom" },
+          methods: {
+            type: "object",
+            description: "Replaces how the metric is collected. Give both lists: a list left out is emptied",
+            properties: {
+              survey_ids: { type: "array", items: { type: "number" }, description: "Surveys (Story Categories) that already ask about the metric" },
+              types: {
+                type: "array",
+                items: { type: "string", enum: ["timeline", "event_register", "spreadsheet", "integration"] },
+                description: "The other ways it is collected",
+              },
+            },
+          },
+          assignee_user_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "Project only: replaces who measures the metric, from the project's editors and reporters. An empty array unassigns everyone",
+          },
+        },
+        required: ["metric_type", "metric_id"],
+      },
+      handler: ({ impact_framework_id, project_id, ...body }) =>
+        patch(measurementPlanPath({ impact_framework_id, project_id }), body),
     },
 
     {
