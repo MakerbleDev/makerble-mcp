@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 385 Makerble MCP tool definitions.
+ * All 391 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10131,7 +10131,7 @@ export function buildTools(api) {
         "for a funder' or 'a quarterly update for our trustees'. Filter by recipient, i.e. who it's for (funder, " +
         "trustees, local_authority: a commissioner or contract, corporate_partner, internal), theme " +
         "(children_and_young_people, community, employment, governance, health_and_wellbeing, volunteering) and " +
-        "output, the answer formats its questions ask for (narrative, number, chart). Several options in one " +
+        "output, the answer formats its questions ask for (narrative, number, chart, table). Several options in one " +
         "filter match any of them; different filters must all match. Returns a page of Report Templates, each " +
         "with id, slug, name, description, recipient, theme, question_count, answer_formats, shared_by, " +
         "libraries_count (how many organisations have it in their library), yours and in_your_library, plus " +
@@ -10143,7 +10143,7 @@ export function buildTools(api) {
           query: { type: "string", description: "Words in the name or description, or who it's for or its theme, e.g. 'end of grant'" },
           recipient: { type: "array", items: { type: "string", enum: ["funder", "trustees", "local_authority", "corporate_partner", "internal"] }, description: "Who it's for" },
           theme: { type: "array", items: { type: "string", enum: ["children_and_young_people", "community", "employment", "governance", "health_and_wellbeing", "volunteering"] } },
-          output: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart"] }, description: "Answer formats any of its questions ask for" },
+          output: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart", "table"] }, description: "Answer formats any of its questions ask for" },
           sort: { type: "string", enum: ["added", "new", "az"], description: "added (in the most organisations' libraries first, the default), new or az" },
           page: { type: "number" },
           per_page: { type: "number", description: "Report Templates per page (default 10, max 200)" },
@@ -10157,7 +10157,7 @@ export function buildTools(api) {
       description:
         "Preview one ImpactStore Report Template from makerble_explore_report_templates, as its Preview panel on " +
         "Explore Report Templates shows it: the same fields plus questions, each with its title and the answer " +
-        "formats it asks for (narrative, number, chart), in order. Use it to check a template asks what the " +
+        "formats it asks for (narrative, number, chart, table), in order. Use it to check a template asks what the " +
         "user's funder or board needs before suggesting it. The user adds it to their organisation's library " +
         "in Makerble with Add to your library on Explore Report Templates. Returns 404 for a Report Template " +
         "that isn't in the ImpactStore.",
@@ -10169,6 +10169,174 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/explore/report_templates/${id}`),
+    },
+
+    // ── Report Templates and Report answers (CP-9390) ─────────────────────────
+    {
+      name: "makerble_list_report_templates",
+      description:
+        "List the Report Templates an organisation can use in Makerble ReportMaker: its own and those in its " +
+        "library. A Report Template is the list of questions a report (to a funder, trustees, a commissioner) " +
+        "has to answer. Use it to find a template's id before reading or changing it, or before writing a " +
+        "Report's answers. Returns the list envelope {page, page_size, page_count, total_count, data}; each " +
+        "template has id, charity_id, name, description, recipient_type, theme, updated_at and questions, each " +
+        "with id, question_title, guidance_notes, nuance, position, expected_output_types (narrative, number, " +
+        "chart, table) and output_settings (see makerble_save_report_template). Requires someone who can see " +
+        "Report Templates in the Organisation (charity).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Templates per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only templates changed after it" },
+        },
+        required: ["charity_id"],
+      },
+      handler: (p) => get("/report_templates", p),
+    },
+
+    {
+      name: "makerble_get_report_template",
+      description:
+        "Read one Report Template with its questions, in order, each with its Expected Outputs and their " +
+        "output_settings: a Narrative's word_limit, and a Table's columns, row_mode and fixed_row_labels. Use it " +
+        "to see what a Report must answer, and in what shape, before writing its answers with " +
+        "makerble_update_report_answer. Returns 404 for a template the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Report Template ID" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/report_templates/${id}`),
+    },
+
+    {
+      name: "makerble_save_report_template",
+      description:
+        "Create a Report Template, or change one (pass id), the same as the Create/Edit Report Template page. " +
+        "Each question has a question_title, optional guidance_notes (what the recipient asked for) and nuance " +
+        "(things to bear in mind), and expected_output_types: any of narrative, number, chart and table. " +
+        "output_settings holds each output's settings: word_limit (a whole number) for a narrative the " +
+        "recipient limits, e.g. 'max 250 words'; and for a table, table: {columns: [{heading, type: text|number}], " +
+        "row_mode: reporter_adds|fixed, fixed_row_labels: [...]}. Use a table for KPIs against targets, results " +
+        "per pilot or a logic model. With row_mode fixed, every Report has one row per label and the first " +
+        "column holds the labels. Questions are saved in the order given. When changing a template, give each " +
+        "existing question's id (from makerble_get_report_template) or it is added as a new question, and " +
+        "{id, _destroy: true} removes one; sending questions only adds or changes those listed. Returns the " +
+        "saved template; a problem comes back as errors, e.g. 'Question 1: Table needs at least one column'. " +
+        "Creating requires someone who can see Report Templates in the Organisation; changing requires its " +
+        "creator or an Organisation Admin, and is refused once the template is approved for the ImpactStore.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Report Template to change; leave out to create one" },
+          charity_id: { type: "number", description: "The Organisation (charity) ID, when creating" },
+          name: { type: "string" },
+          description: { type: "string", description: "Who the report is for and when it's used" },
+          recipient_type: { type: "string", enum: ["funder", "trustees", "local_authority", "corporate_partner", "internal"] },
+          theme: { type: "string", enum: ["children_and_young_people", "community", "employment", "governance", "health_and_wellbeing", "volunteering"] },
+          questions: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number", description: "An existing question's ID, to change it" },
+                question_title: { type: "string" },
+                guidance_notes: { type: "string" },
+                nuance: { type: "string" },
+                expected_output_types: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart", "table"] } },
+                output_settings: {
+                  type: "object",
+                  properties: {
+                    word_limit: { type: "number", description: "Narrative word limit; leave out for none" },
+                    table: {
+                      type: "object",
+                      properties: {
+                        columns: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: { heading: { type: "string" }, type: { type: "string", enum: ["text", "number"] } },
+                            required: ["heading"],
+                          },
+                        },
+                        row_mode: { type: "string", enum: ["reporter_adds", "fixed"], description: "Default reporter_adds" },
+                        fixed_row_labels: { type: "array", items: { type: "string" }, description: "One per row, for row_mode fixed" },
+                      },
+                    },
+                  },
+                },
+                _destroy: { type: "boolean", description: "true with id removes the question" },
+              },
+            },
+          },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/report_templates/${id}`, body) : post("/report_templates", body)),
+    },
+
+    {
+      name: "makerble_list_report_answers",
+      description:
+        "List a Report's answers (Report Contents), one per question of its Report Template, answered or not, " +
+        "in the template's order. Use it to see what has been written and what is still empty. Each answer has " +
+        "question_id, question_title, expected_output_types, output_settings, narrative_content (HTML), " +
+        "number_content, word_count, words_over_limit (null when within the word limit), table_columns, " +
+        "table_rows, table_changed_in_template, ai_status (whether Makerble ReportMaker is writing it) and " +
+        "data_gaps. Returns the list envelope. Returns 404 for a Report the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number", description: "The Report ID, e.g. from its page in Makerble" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Answers per page (default 10, max 200)" },
+        },
+        required: ["report_id"],
+      },
+      handler: ({ report_id, ...params }) => get(`/reports/${report_id}/contents`, params),
+    },
+
+    {
+      name: "makerble_get_report_answer",
+      description:
+        "Read a Report's answer to one question (a Report Content), with the same fields as " +
+        "makerble_list_report_answers.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question's ID" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id }) => get(`/reports/${report_id}/contents/${question_id}`),
+    },
+
+    {
+      name: "makerble_update_report_answer",
+      description:
+        "Write a Report's answer to one question (a Report Content), as Write the Content does: " +
+        "narrative_content (HTML, e.g. '<div>We supported 40 families.</div>'), number_content, and for a " +
+        "question expecting a table, table_rows: one array of cells per row, in the order of the template's " +
+        "columns. table_rows replaces the whole table. Cells beyond the columns are dropped, empty rows are " +
+        "dropped, a cell in a Number column must be a number, and with fixed rows the first cell of each row is " +
+        "the template's label whatever you send. Keep a narrative within its word_limit: words_over_limit in " +
+        "the reply says how far over it is. Workflow: makerble_get_report_template (or " +
+        "makerble_list_report_answers) to see each question's columns and limits, then this tool per question. " +
+        "Requires a Report Editor, a Report Reporter or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question's ID" },
+          narrative_content: { type: "string" },
+          number_content: { type: "number" },
+          table_rows: { type: "array", items: { type: "array", items: { type: ["string", "number", "null"] } } },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...body }) => patch(`/reports/${report_id}/contents/${question_id}`, body),
     },
 
     // ── Explore Dropdowns (CP-8870) ───────────────────────────────────────────
