@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 382 Makerble MCP tool definitions.
+ * All 384 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -1851,6 +1851,59 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...params }) => get(`/labels/${id}/stories`, params),
+    },
+
+    {
+      name: "makerble_search_stories",
+      description:
+        "Search the text of Stories (case notes, survey responses and other records) and their written answers to " +
+        "Survey questions, and get back a short snippet of each match. Use it to find a quote or an example as evidence, " +
+        "e.g. for a funder report, instead of reading Stories one by one. Search by query (keywords or a phrase; it matches " +
+        "word forms, so \"confident\" also finds \"confidence\"), by label_ids (Labels, also called Story Labels, are the " +
+        "organisation's own coding of what a Story shows, e.g. \"Found work\"; they find Stories that don't use your " +
+        "keyword), or by outcome_id (Stories carrying any Label linked to that Outcome). Give at least one of the three; " +
+        "combine them to narrow. Optionally limit to projects, a date range or one Survey (story_category_id). " +
+        "With a query, results are ordered by relevance; without one, newest first. Contacts' names in snippets are " +
+        "replaced with \"[name]\". " +
+        "Workflow: (1) makerble_list_story_label_counts to see which Labels are used in the projects and dates you care " +
+        "about; (2) this tool with those label_ids, adding a query to narrow; (3) makerble_get_story for the full Story. " +
+        "Returns { page, page_size, page_count, total_count, total_count_capped, ignored_label_ids, data: [{ story_id, " +
+        "story_category, project, created_at, labels, snippet }] }. total_count stops at 1000 (total_count_capped is then " +
+        "true): narrow the search. Label ids from another organisation are ignored and listed in ignored_label_ids. " +
+        "Errors: 422 when none of query, label_ids or outcome_id is given, or a date isn't YYYY-MM-DD.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Keywords or a phrase to search for" },
+          label_ids: { type: "array", items: { type: "number" }, description: "Only Stories carrying any of these Labels" },
+          outcome_id: { type: "number", description: "Only Stories carrying a Label linked to this Outcome (from makerble_list_outcomes)" },
+          project_ids: { type: "array", items: { type: "number" }, description: "Only these projects. Leave out for every project you can see." },
+          story_category_id: { type: "number", description: "Only Stories of this Survey (Story Category)" },
+          start_date: { type: "string", description: "Earliest Story date, YYYY-MM-DD" },
+          end_date: { type: "string", description: "Latest Story date, YYYY-MM-DD" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 25" },
+        },
+      },
+      handler: (p) => get("/stories/search", p),
+    },
+
+    {
+      name: "makerble_list_story_label_counts",
+      description:
+        "List the Labels (Story Labels) carried by the Stories in some projects and dates, with how many Stories carry " +
+        "each and the Outcomes each Label is linked to. Labels no Story there carries are left out. Use it before " +
+        "makerble_search_stories to choose label_ids, or to see how often each theme was recorded. " +
+        "Returns { data: [{ id, name, stories_in_scope, outcomes: [{ id, title }] }] }, by name.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_ids: { type: "array", items: { type: "number" }, description: "Only these projects. Leave out for every project you can see." },
+          start_date: { type: "string", description: "Earliest Story date, YYYY-MM-DD" },
+          end_date: { type: "string", description: "Latest Story date, YYYY-MM-DD" },
+        },
+      },
+      handler: (p) => get("/stories/search_labels", p),
     },
 
     {
