@@ -9117,8 +9117,11 @@ export function buildTools(api) {
         "Activity tracker behind it, plus section titles, its Shared Intervals (intervals) and, on a question " +
         "reworded or hidden in them, by_interval entries {interval, respondent, question or hide}, and its Display " +
         "If (display_if: [{question, answers}]) and Skip To (skip_to: [{answers, question}]) rules by question " +
-        "number, its Question Grids (question_grids: [{outcome_id, heading, questions}]) and its scoring " +
-        "({questions, verdicts: [{name, from, to}]}, when it is scored). A Metric returns metric_type, default_question, unit, " +
+        "number, its Question Grids (question_grids: [{outcome_id, heading, questions}]), its scoring " +
+        "({questions, verdicts: [{name, from, to}]}, when it is scored) and outcomes: each Outcome its Metrics are in, " +
+        "as {id, name, catch_all, other_metric_count, warning}. other_metric_count is how many other Metrics that " +
+        "Outcome adds to every Project using the Survey; warning is true when that is more than 5, or when the " +
+        "Outcome is a catch-all (e.g. 'Becoming Able') holding any other Metric. A Metric returns metric_type, default_question, unit, " +
         "list with choices, success_direction and Outcomes. A List returns its choices in order. A Contact Form " +
         "or Case Form returns its fields in order. An Impact Framework returns its Outcomes, Activity trackers " +
         "and Metrics by stage. A Toolkit returns the Surveys, Forms, Frameworks, Metrics and Ideas in it. " +
@@ -9311,9 +9314,12 @@ export function buildTools(api) {
         "Metrics can be given points (a reused Metric's points are shared by every Survey using it, so score a reused " +
         "Metric only if it already has points). The bands must cover every possible total with no gaps or overlaps. " +
         "Look for a published instrument with makerble_explore_surveys first. " +
+        "\nChoosing an Outcome: every Project using the Survey gets all the Metrics in its questions' Outcomes, so " +
+        "don't put a new Metric in a catch-all Outcome or one holding many Metrics this Survey doesn't ask about; " +
+        "make a right-sized Outcome with makerble_create_outcome instead. Check outcomes[].warning in the result. " +
         "\nReturns data: the Survey as makerble_get_library_item shows it (id, type 'survey', name, owner, " +
-        "intervals, question_grids with each grid's heading, scoring, questions in order with the item behind each and any " +
-        "by_interval, display_if and skip_to) and approved.",
+        "intervals, question_grids with each grid's heading, scoring, outcomes with each one's other_metric_count and " +
+        "warning, questions in order with the item behind each and any by_interval, display_if and skip_to) and approved.",
       inputSchema: {
         type: "object",
         properties: {
@@ -9417,7 +9423,8 @@ export function buildTools(api) {
         "Survey the user can't see, 403 for one they may not edit (e.g. another organisation's public Survey), " +
         "422 with the reason (e.g. 'Change 2: there is no question 5', a name the organisation already has, or " +
         "a new item with the same name as one they could reuse; send force: true only if none fits). Returns " +
-        "data: the Survey as makerble_get_library_item shows it, with its questions in their new order.",
+        "data: the Survey as makerble_get_library_item shows it, with its questions in their new order and outcomes " +
+        "saying how many other Metrics each Outcome adds to Projects using it (warning: true means choose a smaller Outcome).",
       inputSchema: {
         type: "object",
         properties: {
