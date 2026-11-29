@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 384 Makerble MCP tool definitions.
+ * All 385 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -259,7 +259,9 @@ export function buildTools(api) {
       name: "makerble_get_organisation",
       description:
         "Get a single Organisation (Charity) by ID. Organisations own Projects. Returns {id, name, " +
-        "default_project_story_privacy (the Story Privacy Level each new project starts with), created_at, updated_at}.",
+        "default_project_story_privacy (the Story Privacy Level each new project starts with), participant_pass_sign_in_enabled, " +
+        "region and industry ({id, name} or null: the Region and Industry its localised Financial Values use, unless a " +
+        "project sets its own), created_at, updated_at}.",
       inputSchema: {
         type: "object",
         properties: { id: { type: "number" } },
@@ -281,8 +283,13 @@ export function buildTools(api) {
         "Only an Organisation Admin (Charity Editor) can do this; anyone else gets forbidden. " +
         "Also participant_pass_sign_in_enabled ('Enable contacts to sign in using a participant pass'): when false, " +
         "a Contact's profile hides the Participating As tab unless the Contact is already linked to a user. " +
+        "Also the Organisation's Region and Industry (region_factor_option_id, industry_factor_option_id), as on Edit " +
+        "organisation profile: localised Financial Values, such as the TOM System's local employment and local spend " +
+        "Measures, are worked out from them for every project that doesn't set its own. Get the ids from " +
+        "makerble_list_regions_and_industries; null clears one, so the national amount applies. Contribution figures " +
+        "update in the background a few minutes later. " +
         "Send only the settings to change. " +
-        "Returns the Organisation {id, name, default_project_story_privacy, participant_pass_sign_in_enabled, created_at, updated_at}.",
+        "Returns the Organisation, as makerble_get_organisation does.",
       inputSchema: {
         type: "object",
         properties: {
@@ -296,10 +303,43 @@ export function buildTools(api) {
             type: "boolean",
             description: "Enable contacts to sign in using a participant pass.",
           },
+          region_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Organisation's Region, from makerble_list_regions_and_industries (dimension region). null clears it.",
+          },
+          industry_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Organisation's Industry, from makerble_list_regions_and_industries (dimension industry). null clears it.",
+          },
         },
         required: ["id"],
       },
       handler: ({ id, ...body }) => patch(`/charities/${id}`, body),
+    },
+
+    {
+      name: "makerble_list_regions_and_industries",
+      description:
+        "List the Regions and Industries (Factor Options) an Organisation or Project can choose, each with the factors " +
+        "it holds. Makerble publishes these tables (e.g. the TOM System 2024 \"Location\" and \"Industry\" sheets): a " +
+        "Region holds median_wage, regional_gva and national_gva; an Industry holds gva_multiplier. A localised Financial " +
+        "Value's formula names them as dimension.key, e.g. region.median_wage, and each project values it with its own " +
+        "Region and Industry, falling back to its organisation's.\n" +
+        "Use it to find the id to pass as region_factor_option_id or industry_factor_option_id to makerble_update_project_settings " +
+        "or makerble_update_organisation, or to explain how a localised Financial Value is worked out.\n" +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, name, dimension ('region' or 'industry'), " +
+        "dimension_name, edition, year, position, factors: [{ key, name, value }], updated_at }] }, in the order the " +
+        "tables list them. There are about 12 Regions and 104 Industries, so filter by dimension and page with per_page.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          dimension: { type: "string", enum: ["region", "industry"], description: "Only Regions or only Industries" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+          last_synced_datetime: { type: "string", description: "Only those changed since this time (ISO 8601)" },
+        },
+      },
+      handler: (params) => get("/factor_options", params),
     },
 
     // ── Projects ──────────────────────────────────────────────────────────────
@@ -513,7 +553,10 @@ export function buildTools(api) {
         "baseline Surveys, editorial control (which bio forms each role may edit), Events (is_creation_of_events_required, " +
         "event_creator_ids, event_category_ids for Event Formats, display_register_for_event_series), Cases (is_creation_of_new_cases_enabled, " +
         "case_creator_ids, custom_field_category_id for the Case Form), Timesheets, the default privacy of new Stories, " +
-        "and the Mailchimp list. Requires a Project Manager or Organisation Admin. Use it before " +
+        "the Mailchimp list, and the Region and Industry its localised Financial Values use (region_factor_option_id and " +
+        "industry_factor_option_id are the project's own, null when it uses its organisation's; region and industry are " +
+        "the ones in effect, {id, name, source: 'project' or 'organisation'}, or null when neither is set and national " +
+        "amounts apply). Requires a Project Manager or Organisation Admin. Use it before " +
         "makerble_update_project_settings to show the user the current values.",
       inputSchema: {
         type: "object",
@@ -531,7 +574,8 @@ export function buildTools(api) {
         "names makerble_get_project_settings returns; a list you send replaces that list ([] empties it). Forms, " +
         "Case Forms, Event Formats and Surveys must be the Project's organisation's. Examples: switch on the " +
         "Waiting List and Enrolled statuses with beneficiary_state_ids; choose a bio form with contact_form_ids; " +
-        "switch on Events with is_creation_of_events_required: true. Returns the Project Preferences.\n" +
+        "switch on Events with is_creation_of_events_required: true; set the Project's Region with region_factor_option_id " +
+        "(an id from makerble_list_regions_and_industries, or null to use the organisation's). Returns the Project Preferences.\n" +
         "Before changing anything, show the user the current values (makerble_get_project_settings) and what you will " +
         "change, and only go ahead when they agree.",
       inputSchema: {
@@ -560,6 +604,14 @@ export function buildTools(api) {
           },
           individual_list: { type: "array", items: { type: "number" } },
           default_results_template_id: { type: ["number", "null"], description: "The Impact Framework the Results Canvas shows by default; null for All metrics." },
+          region_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Project's own Region for localised Financial Values, from makerble_list_regions_and_industries; null to use the organisation's.",
+          },
+          industry_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Project's own Industry for localised Financial Values, from makerble_list_regions_and_industries; null to use the organisation's.",
+          },
         },
         required: ["id"],
         additionalProperties: true,
@@ -6051,7 +6103,11 @@ export function buildTools(api) {
         "With id, returns that Financial Value. Otherwise returns { page, page_size, page_count, total_count, data: [{ id, " +
         "name, code, amount, currency, year, country, category { id, name } (its Methodology), sources [{ id, name }], " +
         "publisher, short_description, calculation_description, verified, owner_type ('Organisation' or 'User'), " +
-        "owner_id, privacy, project_ids, created_at, updated_at }] }, by name. privacy is who may use it: " +
+        "owner_id, privacy, project_ids, formula, localised, national_amount, created_at, updated_at }] }, by name. " +
+        "A localised Financial Value (localised: true) depends on where the work happens or the industry: its formula " +
+        "names factors from makerble_list_regions_and_industries, e.g. (industry.gva_multiplier - 1) * region.regional_gva, " +
+        "and each project values it with its own Region and Industry (see makerble_get_project_settings); " +
+        "national_amount (the same as amount) applies where no Region or Industry is set. privacy is who may use it: " +
         "only_project_colleagues (only in project_ids), only_charity_colleagues, charity_plus_network or everyone. " +
         "verified means Makerble has checked it. Errors: 404 for one you may not use.",
       inputSchema: {
@@ -6104,6 +6160,13 @@ export function buildTools(api) {
           publisher: { type: "string", description: "The web address of the source" },
           short_description: { type: "string", description: "One or two sentences on what it values" },
           calculation_description: { type: "string", description: "How the value was calculated; simple HTML allowed" },
+          formula: {
+            type: "string",
+            description: "Only for a localised Financial Value, whose amount depends on the Region or Industry: arithmetic " +
+              "(numbers, + - * / and brackets) over factors named dimension.key, e.g. \"region.median_wage\" or " +
+              "\"(industry.gva_multiplier - 1) * region.regional_gva\". List the factors with makerble_list_regions_and_industries. " +
+              "amount is then the national amount, used where no Region or Industry is set.",
+          },
         },
         required: ["name", "amount", "year", "country", "privacy"],
       },
