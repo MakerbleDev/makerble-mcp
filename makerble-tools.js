@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 372 Makerble MCP tool definitions.
+ * All 379 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -228,6 +228,13 @@ export function buildTools(api) {
   };
   const metricDestinationPath = (metricType, metricId, destination, targetId, context) =>
     `/metrics/${metricType}/${metricId}/destinations/${destination}${targetId ? `/${targetId}` : ""}${query(context)}`;
+  // A Measurement Plan is read and changed through its Impact Framework, or through a project for the project's Theory of Change.
+  const measurementPlanPath = ({ impact_framework_id, project_id }) => {
+    if (!impact_framework_id === !project_id) {
+      throw new McpError(ErrorCode.InvalidParams, "Pass exactly one of impact_framework_id or project_id.");
+    }
+    return project_id ? `/projects/${project_id}/measurement_plan` : `/impact_frameworks/${impact_framework_id}/measurement_plan`;
+  };
 
   return [
     // ── Authentication ────────────────────────────────────────────────────────
@@ -1725,6 +1732,125 @@ export function buildTools(api) {
         },
       },
       handler: (p) => get("/flags", p),
+    },
+
+    {
+      name: "makerble_list_labels",
+      description:
+        "List the Labels (Story Labels) of your organisations. Organisations use Labels to code Stories and survey " +
+        "responses by theme for qualitative analysis, e.g. \"Housing\" or \"Improved confidence\". These are the Labels " +
+        "the Label popup on a Story offers. Use an id with makerble_label_story or makerble_list_label_stories. " +
+        "Check here before makerble_create_label so you don't create a duplicate. " +
+        "privacy is who may open the Label's page: 'only_charity_colleagues' or 'everyone'. " +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, name, color, charity_id, user_id, privacy, " +
+        "created_at, updated_at }] }, by name.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "Only this organisation's Labels. Leave out for all your organisations." },
+          search: { type: "string", description: "Part of a Label's name, case-insensitive" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+          last_synced_datetime: { type: "string" },
+        },
+      },
+      handler: (p) => get("/labels", p),
+    },
+
+    {
+      name: "makerble_create_label",
+      description:
+        "Create a Label (Story Label) for one of your organisations, to code Stories and survey responses by theme. " +
+        "Workflow for setting up a coding frame: (1) makerble_list_labels to see what exists; (2) this tool for each " +
+        "missing theme; (3) makerble_label_story to apply them. " +
+        "Returns the Label { id, name, color, charity_id, user_id, privacy, created_at, updated_at }. " +
+        "Errors: 403 for an organisation you aren't in; 422 for a blank name, a name over 255 characters, a colour " +
+        "that isn't #rrggbb or an unknown privacy.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation (Charity) that owns the Label" },
+          name: { type: "string", description: "The theme, e.g. \"Housing\"" },
+          color: { type: "string", description: "Hex colour such as #36ac9a. Default #3595d5." },
+          privacy: {
+            type: "string",
+            enum: ["only_charity_colleagues", "everyone"],
+            description: "Who may open the Label's page. Default only_charity_colleagues.",
+          },
+        },
+        required: ["charity_id", "name"],
+      },
+      handler: (p) => post("/labels", p),
+    },
+
+    {
+      name: "makerble_update_label",
+      description:
+        "Rename a Label (Story Label), change its colour or privacy, or move it to another of your organisations. " +
+        "Only the fields you send change. Returns the Label as makerble_create_label does. " +
+        "Errors: 404 for a Label that isn't one of your organisations'; 403 for moving it to an organisation you " +
+        "aren't in; 422 for invalid values.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Label, from makerble_list_labels" },
+          name: { type: "string" },
+          color: { type: "string", description: "Hex colour such as #36ac9a" },
+          privacy: { type: "string", enum: ["only_charity_colleagues", "everyone"] },
+          charity_id: { type: "number", description: "Move the Label to this organisation" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...body }) => patch(`/labels/${id}`, body),
+    },
+
+    {
+      name: "makerble_label_story",
+      description:
+        "Add Labels (Story Labels) to a Story or survey response, or take them off. Use it to code a Story by theme " +
+        "after reading it with makerble_get_story; find Label ids with makerble_list_labels. Adding a Label the Story " +
+        "already has, or removing one it hasn't got, changes nothing. You can only label Stories you can see and use " +
+        "your own organisations' Labels. " +
+        "Returns { story_id, label_ids }: the Labels of your organisations now on the Story. " +
+        "Errors: 404 for a Story you can't see or a Label that isn't one of your organisations'.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          story_id: { type: "number", description: "The Story (or survey response)" },
+          add_label_ids: { type: "array", items: { type: "number" }, description: "Labels to add" },
+          remove_label_ids: { type: "array", items: { type: "number" }, description: "Labels to take off" },
+        },
+        required: ["story_id"],
+      },
+      handler: async ({ story_id, add_label_ids = [], remove_label_ids = [] }) => {
+        if (!add_label_ids.length && !remove_label_ids.length) {
+          throw new McpError(ErrorCode.InvalidParams, "Give add_label_ids or remove_label_ids.");
+        }
+        const path = `/stories/${story_id}/labels`;
+        let result;
+        for (const label_id of add_label_ids) result = await post(path, { label_id });
+        for (const label_id of remove_label_ids) result = await del(path, { label_id });
+        return { story_id: result.story_id, label_ids: result.label_ids };
+      },
+    },
+
+    {
+      name: "makerble_list_label_stories",
+      description:
+        "List the Stories and survey responses with a Label (Story Label) that you can see, newest first: the Label " +
+        "page's Find labelled stories, as ids and dates only. Read one with makerble_get_story. " +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, actual_created_at, created_at, labelled_at }] }. " +
+        "Errors: 404 for a Label that isn't one of your organisations'.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Label, from makerble_list_labels" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...params }) => get(`/labels/${id}/stories`, params),
     },
 
     {
@@ -5082,6 +5208,10 @@ export function buildTools(api) {
         "On a Progress Board (destination 'progress_boards', a Change or an Indicator only, with project_id or bundle_id) it becomes the board's last card, showing that Project's or Album's results; " +
         "you must have created the board or be one of its Board Admins. Leave out target_id to create a new Managed Progress Board " +
         "named \"<your name>'s Progress Board\" for the Project's Organisation with the card on it; this returns {added: true, data: {id, name}}. " +
+        "An Outcome added to a Project or Impact Framework brings all of its Indicators (Metrics) unless you pass indicator_ids: " +
+        "then only those Indicators of the Outcome are added, and Indicators added to the Outcome later don't join that Project. " +
+        "Use makerble_list_outcome_indicators to see the Outcome's Indicators; scale Indicators that share a List make the Outcome's " +
+        "spider plot, so pick at least 3 of them together. An id that isn't an Indicator of the Outcome you can see is refused and nothing is added. " +
         "Workflow: (1) makerble_list_metric_destinations with destination 'projects' to find the Project's id (target_id) " +
         "(or the Impact Framework's id) and check it isn't already added. (2) makerble_add_metric_to. Returns {added: true}.",
       inputSchema: {
@@ -5094,11 +5224,17 @@ export function buildTools(api) {
           column: { type: "string", enum: ["activities", "engagement", "potential", "behaviour", "growth"], description: "For a Cohort or Workflow Tracker: the Impact Scorecard column to put it in (default engagement)" },
           project_id: { type: "number", description: "For progress_boards: the Project whose results the card shows" },
           bundle_id: { type: "number", description: "For progress_boards: the Album (Bundle) whose results the card shows, instead of a Project" },
+          indicator_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "For an Outcome added to projects or impact_frameworks: only these of its Indicators (Metrics). Leave out to add all of them",
+          },
         },
         required: ["metric_type", "metric_id", "destination"],
       },
-      handler: ({ metric_type, metric_id, destination, target_id, project_id, bundle_id, column }) =>
-        post(metricDestinationPath(metric_type, metric_id, destination, target_id, { project_id, bundle_id, column })),
+      handler: ({ metric_type, metric_id, destination, target_id, project_id, bundle_id, column, indicator_ids }) =>
+        post(metricDestinationPath(metric_type, metric_id, destination, target_id, { project_id, bundle_id, column }),
+          indicator_ids ? { indicator_ids } : null),
     },
 
     {
@@ -9318,7 +9454,11 @@ export function buildTools(api) {
         "outputs' or 'Participation outputs'; or outcome_id or new_outcome {title, description} for an " +
         "Outcome in 'Short-term outcomes', 'Medium-term outcomes' or 'Long-term outcomes'. An Outcome entry " +
         "can also have new_metrics: Metrics (Indicators) measuring it, each {name, metric_type scale, value " +
-        "or binary, default_question; a scale Metric needs list_id or list {name, choices}}. At most 50 " +
+        "or binary, default_question; a scale Metric needs list_id or list {name, choices}}. An Outcome entry " +
+        "can also have indicator_ids, existing Metrics: for a reused Outcome, the framework takes only those of " +
+        "its Metrics (plus its new_metrics) instead of all of them, so projects using it aren't filled with " +
+        "Metrics they don't need; for a new Outcome, those Metrics are linked to it as they are, not copied. " +
+        "Each must be a Metric you can see, and for a reused Outcome one of its own (404 otherwise). At most 50 " +
         "entries and new Metrics together. Nothing is created unless everything is: an invalid entry creates " +
         "nothing and the error names it ('Entry 2: ...'). If a new tracker, Outcome, Metric or List has the " +
         "same or a near-identical name to one in the organisation or the public library, nothing is created " +
@@ -9382,6 +9522,11 @@ export function buildTools(api) {
                     },
                     required: ["name", "metric_type", "default_question"],
                   },
+                },
+                indicator_ids: {
+                  type: "array",
+                  items: { type: "number" },
+                  description: "Outcome entries only: existing Metrics (Indicators). For outcome_id, only these of its Metrics are taken; for new_outcome, they are linked to it",
                 },
               },
               required: ["stage"],
@@ -9508,6 +9653,102 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...params }) => get(`/impact_frameworks/${id}/missing_metrics`, params),
+    },
+
+    // ── Measurement Plan (CP-7987) ─────────────────────────────────────────────
+    {
+      name: "makerble_get_measurement_plan",
+      description:
+        "Reads a Measurement Plan: for each metric of an Impact Framework (a Template, an organisation's theory of change), " +
+        "why it is measured, how it is collected, how often and (on a project) who measures it. It is what the Measurement plan view " +
+        "of a framework page, or of a project's Results Canvas, shows. Pass impact_framework_id for an Impact Framework, or " +
+        "project_id for a project's Theory of Change (the framework that holds the project's own metrics); exactly one of them. " +
+        "Use it to answer 'how do we measure X?', to find which metrics still have no method or frequency, or before " +
+        "makerble_update_measurement_plan to get each metric's metric.type and metric.id. You must be able to view the framework, " +
+        "or be on the project or in its organisation; anything else answers 404. " +
+        "Returns {impact_framework: {id, name, project_id (null for a framework), can_edit (whether you may change the plan)}, " +
+        "page, page_size, page_count, total_count, data}. data is the rows in the framework's order, stage by stage, with an " +
+        "Outcome's Indicators together under it. Each row has metric {type: Change (an Activity or Attendance tracker), Indicator, " +
+        "CohortTracker, WorkflowTracker or FormulaTracker, id, name}, stage {id, name} (the Impact Scorecard column), " +
+        "outcome {id, title} (the Outcome an Indicator is measured under; null otherwise), kind (count, achievement, scale, " +
+        "quantity, indicator or tracker), description (why it is measured; the metric's own description until the plan gives " +
+        "one), frequency (every_occasion, start_and_end, start, end, weekly, monthly, quarterly, yearly, custom or null), " +
+        "custom_frequency, methods [{type: survey, timeline (posts on a Contact's timeline or the Newsfeed), event_register, " +
+        "spreadsheet (an import) or integration, survey: {id, name} for a Survey (Story Category), else null}] and " +
+        "assignees [{id, name}] (who measures it; always empty on a framework, whose colleagues are assigned on each project). " +
+        "frequency and methods are empty until someone plans them.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          impact_framework_id: { type: "number", description: "The Impact Framework (Template) whose plan to read. Give this or project_id" },
+          project_id: { type: "number", description: "The project whose Theory of Change plan to read, instead of impact_framework_id" },
+          page: { type: "number", description: "Page number (default 1)" },
+          per_page: { type: "number", description: "Rows per page (default 10, max 200)" },
+        },
+      },
+      handler: ({ impact_framework_id, project_id, ...params }) =>
+        get(measurementPlanPath({ impact_framework_id, project_id }), params),
+    },
+
+    {
+      name: "makerble_update_measurement_plan",
+      description:
+        "Changes the Measurement Plan for one metric of an Impact Framework (a Template) or of a project's Theory of Change: " +
+        "why it is measured (description), how often (frequency, with custom_frequency when it is custom), how it is collected " +
+        "(methods) and, on a project only, who measures it (assignee_user_ids). Pass impact_framework_id or project_id (exactly one), " +
+        "plus metric_type and metric_id as makerble_get_measurement_plan shows them in metric.type and metric.id. Give only the parts " +
+        "to change; the others stay as they are. Everything given is saved, or nothing is. " +
+        "methods replaces the metric's methods: survey_ids are Surveys (Story Categories) that already ask about the metric and are " +
+        "yours, your organisation's, the project's or already chosen; types are any of timeline (posts on a Contact's timeline or the " +
+        "Newsfeed), event_register, spreadsheet (an import) and integration. A tracker (CohortTracker, WorkflowTracker, FormulaTracker) " +
+        "can't be asked in a Survey. assignee_user_ids replaces who measures the metric, from the project's editors and reporters. " +
+        "Careful: a reporter assigned or unassigned here is also assigned or unassigned on the project's Assign Metrics page, so an " +
+        "unassigned reporter can no longer record that metric. On an Impact Framework, assignee_user_ids is refused, because " +
+        "colleagues are assigned on each project's plan. " +
+        "Permissions: on a framework, its creator or an Organisation Editor of its organisation; on a project, a Project Editor or an " +
+        "Organisation Editor. Someone who can read the plan but not edit it gets a 403 error (check can_edit first); a framework, " +
+        "project or metric you can't see is a 404; invalid input is a 422 with error saying why. " +
+        "Workflow: (1) makerble_get_measurement_plan to list the plan and pick the metric. (2) To collect the metric with a Survey, " +
+        "the Survey must already ask about it: if it doesn't, call makerble_add_metric_to with destination 'surveys' and the Survey's " +
+        "id as target_id first (find it with makerble_list_metric_destinations, destination 'surveys'). (3) makerble_update_measurement_plan " +
+        "with methods {survey_ids, types} and any other changes. Returns {impact_framework: {id, name, project_id, can_edit}, " +
+        "data: the metric's row as it now stands}, in the same shape as a row of makerble_get_measurement_plan.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          impact_framework_id: { type: "number", description: "The Impact Framework (Template) whose plan to change. Give this or project_id" },
+          project_id: { type: "number", description: "The project whose Theory of Change plan to change, instead of impact_framework_id" },
+          metric_type: { type: "string", enum: ["Change", "Indicator", "CohortTracker", "WorkflowTracker", "FormulaTracker"], description: "The row's metric.type" },
+          metric_id: { type: "number", description: "The row's metric.id" },
+          description: { type: "string", description: "Why the metric is measured (at most 2000 characters). An empty string clears it" },
+          frequency: {
+            type: "string",
+            enum: ["every_occasion", "start_and_end", "start", "end", "weekly", "monthly", "quarterly", "yearly", "custom", ""],
+            description: "How often it is measured. An empty string clears it",
+          },
+          custom_frequency: { type: "string", description: "The frequency in your own words, e.g. 'After each term'. Required when frequency is custom" },
+          methods: {
+            type: "object",
+            description: "Replaces how the metric is collected. Give both lists: a list left out is emptied",
+            properties: {
+              survey_ids: { type: "array", items: { type: "number" }, description: "Surveys (Story Categories) that already ask about the metric" },
+              types: {
+                type: "array",
+                items: { type: "string", enum: ["timeline", "event_register", "spreadsheet", "integration"] },
+                description: "The other ways it is collected",
+              },
+            },
+          },
+          assignee_user_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "Project only: replaces who measures the metric, from the project's editors and reporters. An empty array unassigns everyone",
+          },
+        },
+        required: ["metric_type", "metric_id"],
+      },
+      handler: ({ impact_framework_id, project_id, ...body }) =>
+        patch(measurementPlanPath({ impact_framework_id, project_id }), body),
     },
 
     {
