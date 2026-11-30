@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 393 Makerble MCP tool definitions.
+ * All 395 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10209,7 +10209,7 @@ export function buildTools(api) {
         "Report's answers. Returns the list envelope {page, page_size, page_count, total_count, data}; each " +
         "template has id, charity_id, name, description, recipient_type, theme, updated_at and questions, each " +
         "with id, question_title, guidance_notes, nuance, position, expected_output_types (narrative, number, " +
-        "chart, table) and output_settings (see makerble_save_report_template). Requires someone who can see " +
+        "chart, table, makerble_data) and output_settings (see makerble_save_report_template). Requires someone who can see " +
         "Report Templates in the Organisation (charity).",
       inputSchema: {
         type: "object",
@@ -10228,7 +10228,8 @@ export function buildTools(api) {
       name: "makerble_get_report_template",
       description:
         "Read one Report Template with its questions, in order, each with its Expected Outputs and their " +
-        "output_settings: a Narrative's word_limit, and a Table's columns, row_mode and fixed_row_labels. Use it " +
+        "output_settings: a Narrative's word_limit, a Table's columns, row_mode and fixed_row_labels, and a " +
+        "Makerble data block's preset and settings (makerble_data). Use it " +
         "to see what a Report must answer, and in what shape, before writing its answers with " +
         "makerble_update_report_answer. Returns 404 for a template the user can't see.",
       inputSchema: {
@@ -10244,7 +10245,17 @@ export function buildTools(api) {
       description:
         "Create a Report Template, or change one (pass id), the same as the Create/Edit Report Template page. " +
         "Each question has a question_title, optional guidance_notes (what the recipient asked for) and nuance " +
-        "(things to bear in mind), and expected_output_types: any of narrative, number, chart and table. " +
+        "(things to bear in mind), and expected_output_types: any of narrative, number, chart, table and " +
+        "makerble_data. makerble_data is a Makerble data block: figures each Report fills from its own data " +
+        "(its timeframe, projects and albums, and Exclusive Focus) instead of someone typing them in. Choose " +
+        "the preset with makerble_list_report_data_presets, matching a requirement's answer shapes, and set " +
+        "output_settings.makerble_data: {preset, display, and the preset's settings}, e.g. {preset: " +
+        "'target_vs_actual', display: 'table', metrics: ['Change:12', {type: 'CohortTracker', id: 4}]}. Metrics " +
+        "(trackers) are 'Type:id' with type Change, Indicator, CohortTracker, WorkflowTracker, FilteredMetric " +
+        "or FormulaTracker. For a group of people, e.g. 'young women in work', choose a filtered version " +
+        "(FilteredMetric) or a Cohort Tracker that already has that filter: a Report's Exclusive Focus can't " +
+        "give Cohort, Workflow or Formula Tracker figures. Pair makerble_data with narrative when the " +
+        "recipient also wants commentary. " +
         "output_settings holds each output's settings: word_limit (a whole number) for a narrative the " +
         "recipient limits, e.g. 'max 250 words'; and for a table, table: {columns: [{heading, type: text|number}], " +
         "row_mode: reporter_adds|fixed, fixed_row_labels: [...]}. Use a table for KPIs against targets, results " +
@@ -10273,7 +10284,7 @@ export function buildTools(api) {
                 question_title: { type: "string" },
                 guidance_notes: { type: "string" },
                 nuance: { type: "string" },
-                expected_output_types: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart", "table"] } },
+                expected_output_types: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart", "table", "makerble_data"] } },
                 output_settings: {
                   type: "object",
                   properties: {
@@ -10291,6 +10302,28 @@ export function buildTools(api) {
                         },
                         row_mode: { type: "string", enum: ["reporter_adds", "fixed"], description: "Default reporter_adds" },
                         fixed_row_labels: { type: "array", items: { type: "string" }, description: "One per row, for row_mode fixed" },
+                      },
+                    },
+                    makerble_data: {
+                      type: "object",
+                      description: "The Makerble data block, for makerble_data. See makerble_list_report_data_presets for each preset's settings.",
+                      properties: {
+                        preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"] },
+                        display: { type: "string", enum: ["table", "bar_chart", "pie_chart", "line_chart", "figures"], description: "One the preset allows; default its first" },
+                        metrics: {
+                          type: "array",
+                          description: "Target vs actual (1 to 20) and Key figures (1 to 6): metrics as 'Type:id' or {type, id}",
+                          items: { anyOf: [{ type: "string" }, { type: "object", properties: { type: { type: "string" }, id: { type: "number" } } }] },
+                        },
+                        thresholds: {
+                          type: "object",
+                          description: "Target vs actual: % of target for On track (default 100) and Close (default 75)",
+                          properties: { on_track: { type: "number" }, close: { type: "number" } },
+                        },
+                        breakdown_by: { type: "string", description: "Contact breakdown: 'age_band' or a Bio form Dropdown field's ID" },
+                        second_breakdown_by: { type: "string", description: "Contact breakdown: optional second field to split by" },
+                        tracker_id: { type: "number", description: "Distance travelled: a Choice metric (Indicator) with a success direction" },
+                        group_by: { type: "string", enum: ["total", "month"], description: "Sessions and attendance: default total" },
                       },
                     },
                   },
@@ -10312,7 +10345,12 @@ export function buildTools(api) {
         "question_id, question_title, expected_output_types, output_settings, narrative_content (HTML), " +
         "number_content, word_count, words_over_limit (null when within the word limit), table_columns, " +
         "table_rows, table_changed_in_template, ai_status (whether Makerble ReportMaker is writing it) and " +
-        "data_gaps. Returns the list envelope. Returns 404 for a Report the user can't see.",
+        "data_gaps. A question with a Makerble data block also has data_status (empty, queued, filling, filled " +
+        "or failed), data_block (its frozen figures: columns, rows, notes, missing_metrics and chart, or error), " +
+        "data_taken_at, data_scope, data_scope_changed (the Report's timeframe, projects or focus changed since " +
+        "the figures were taken), data_settings (this Report's own metrics) and written_against_data_at (the " +
+        "figures the Narrative was written against). Quote a block's figures exactly; don't work them out " +
+        "again. Returns the list envelope. Returns 404 for a Report the user can't see.",
       inputSchema: {
         type: "object",
         properties: {
@@ -10365,6 +10403,44 @@ export function buildTools(api) {
         required: ["report_id", "question_id"],
       },
       handler: ({ report_id, question_id, ...body }) => patch(`/reports/${report_id}/contents/${question_id}`, body),
+    },
+
+    // ── Makerble data blocks (CP-9391) ────────────────────────────────────────
+    {
+      name: "makerble_list_report_data_presets",
+      description:
+        "List what a Makerble data block in a Report Template can show: Target vs actual, Key figures, Contact " +
+        "breakdown (Contacts by age band or a Dropdown), Distance travelled (improved, same, worse on a Choice " +
+        "metric) and Sessions and attendance. Each preset has its settings, the displays it allows, an " +
+        "'answers questions like' description, and answer_shapes from the shared list (count, sum, average, " +
+        "ratio, share_meeting_threshold, change_over_time, breakdown, quote). Use the answer shapes to match a " +
+        "funder's requirement to a preset, then the description to choose between presets that match, before " +
+        "makerble_save_report_template. Returns the list envelope plus answer_shapes, the full shape list.",
+      inputSchema: { type: "object", properties: {} },
+      handler: () => get("/report_data_presets"),
+    },
+
+    {
+      name: "makerble_refresh_report_data",
+      description:
+        "Fill or refresh a Makerble data block on a Report (Fill from data / Refresh from data on Write the " +
+        "Content). The figures are taken in the background from the Report's timeframe, projects and albums, and " +
+        "Exclusive Focus, and stay frozen until refreshed again, so ask before refreshing a Report that may " +
+        "already have been sent. Answers 202 with the answer in data_status queued; read it again with " +
+        "makerble_get_report_answer until data_status is filled (or failed, with data_block.error). Pass metrics " +
+        "('Type:id') to choose this Report's own metrics when its template names metrics the organisation " +
+        "doesn't have (data_block.missing_metrics); the template is left as it is. Requires a Report Editor, a " +
+        "Report Reporter or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question with the Makerble data block" },
+          metrics: { type: "array", items: { type: "string" }, description: "Optional: this Report's own metrics, e.g. ['Change:12']" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...body }) => post(`/reports/${report_id}/contents/${question_id}/refresh_data`, body),
     },
 
     // ── Explore Dropdowns (CP-8870) ───────────────────────────────────────────
