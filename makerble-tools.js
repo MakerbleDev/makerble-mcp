@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 395 Makerble MCP tool definitions.
+ * All 398 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10335,6 +10335,120 @@ export function buildTools(api) {
         },
       },
       handler: ({ id, ...body }) => (id ? patch(`/report_templates/${id}`, body) : post("/report_templates", body)),
+    },
+
+    // ── Requirement Sets: a funder's reporting requirements (CP-9404) ───────────
+    {
+      name: "makerble_list_requirement_sets",
+      description:
+        "List Requirement Sets: a funder's reporting requirements for a programme, and the metrics that answer " +
+        "each. A Requirement Set belongs to one recipient (the funder, e.g. 'Comic Relief') and covers one or " +
+        "more albums (programmes, i.e. groups of projects) and/or projects. Each Requirement is one thing the " +
+        "funder asks for, e.g. 'KPI 3: number of young people completing the programme', linked to the metrics " +
+        "(trackers) that answer it; a Requirement with no metrics is 'Not covered'. Use it before writing a " +
+        "report or building a framework, to recall what a funder asked for and which metrics already answer it. " +
+        "Two ways to call it: with charity_id (optionally filtered by recipient, project_id or album_id) it " +
+        "returns the list envelope {page, page_size, page_count, total_count, data}; with report_id it returns " +
+        "the sets that apply to that Report (by its recipient and its projects and albums) as {recipient, " +
+        "match, conflicting, requirement_sets}, where match is exact (scoped to exactly the report's work), " +
+        "narrowest (the narrowest set containing it), candidates (sets only partly overlapping; ask which " +
+        "applies) or none, and conflicting: true means two sets qualify equally, so show both and ask rather " +
+        "than picking. Each set has id, name, recipient, source_name, source_url, project_ids, album_ids, " +
+        "requirements_count, covered_count and requirements (id, reference, wording, answer_shape, " +
+        "answer_format, answer_preset, recommended_source, word_limit, covered, metrics [{type, id, name}]). " +
+        "Requires someone who can see Report Templates in the Organisation (charity).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID; required unless report_id is given" },
+          report_id: { type: "number", description: "A Report's ID: return the sets that apply to it instead of a list" },
+          recipient: { type: "string", description: "Only sets for this recipient (case and surrounding spaces ignored)" },
+          project_id: { type: "number", description: "Only sets covering this project, directly or through an album" },
+          album_id: { type: "number", description: "Only sets covering this album" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Sets per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only sets changed after it" },
+        },
+      },
+      handler: ({ report_id, ...params }) => (report_id ? get(`/reports/${report_id}/requirements`) : get("/requirement_sets", params)),
+    },
+
+    {
+      name: "makerble_get_requirement_set",
+      description:
+        "Read one Requirement Set: a funder's reporting requirements for a programme (albums and/or projects), " +
+        "in order, each with the metrics (trackers) that answer it, or covered: false when none does yet. Use " +
+        "it to see which requirements still need a metric, or to get requirement ids before changing them with " +
+        "makerble_save_requirement_set. Returns 404 for a set the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Requirement Set ID" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/requirement_sets/${id}`),
+    },
+
+    {
+      name: "makerble_save_requirement_set",
+      description:
+        "Create a Requirement Set (a funder's reporting requirements for a programme, and the metrics that " +
+        "answer each), change one (pass id), or delete one (id and delete: true). Use it when a funder's grant " +
+        "agreement, monitoring form or guidance lists what they want reported, so the requirements are kept " +
+        "and can be found again for every report to that funder. Workflow: (1) find the albums or projects the " +
+        "funding covers (makerble_list_albums, makerble_list_projects); (2) for each requirement, find a metric " +
+        "that answers it (makerble_list_indicators, makerble_list_cohort_trackers, makerble_list_filtered_metrics, " +
+        "and so on). For a group of people, e.g. 'young women in work', link a filtered version (FilteredMetric) " +
+        "or a Cohort Tracker that already has that filter, not a broader metric. Leave metrics empty when none " +
+        "exists yet: the requirement then shows as 'Not covered'. (3) Save. The scope is project_ids and/or " +
+        "album_ids (at least one), all the organisation's and ones the user can view; giving either replaces " +
+        "the whole scope. requirements, when given, is the full list in order: give an existing requirement's " +
+        "id (from makerble_get_requirement_set) to keep and change it, and any left out are removed. metrics on " +
+        "a requirement, when given, replaces its links: [{type, id}] with type Change, Indicator, CohortTracker, " +
+        "WorkflowTracker, FormulaTracker or FilteredMetric, all the organisation's. answer_shape is one of count, " +
+        "sum, average, ratio (e.g. % of target), share_meeting_threshold (share of Contacts meeting a " +
+        "condition), change_over_time, breakdown or quote. Returns the saved set; a problem comes back as " +
+        "errors, e.g. \"KPI 2: Answer shape is not included in the list\". Creating requires someone who can see " +
+        "Report Templates in the Organisation; changing or deleting requires its creator or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Requirement Set to change or delete; leave out to create one" },
+          delete: { type: "boolean", description: "true with id deletes the set and its requirements" },
+          charity_id: { type: "number", description: "The Organisation (charity) ID, when creating" },
+          name: { type: "string", description: "e.g. 'Comic Relief 2027 grant'" },
+          recipient: { type: "string", description: "Who the requirements are for, e.g. 'Comic Relief'; reports to this recipient find the set" },
+          source_name: { type: "string", description: "The document the requirements came from, e.g. 'Grant agreement'" },
+          source_url: { type: "string", description: "Link to the original document (http or https)" },
+          reporting_cycle_id: { type: "number", description: "Optional Reporting Cycle these requirements belong to" },
+          project_ids: { type: "array", items: { type: "number" } },
+          album_ids: { type: "array", items: { type: "number" } },
+          requirements: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number", description: "An existing requirement's ID, to keep and change it" },
+                reference: { type: "string", description: "The funder's reference, e.g. 'KPI 3'" },
+                wording: { type: "string", description: "The funder's own words" },
+                answer_shape: { type: "string", enum: ["count", "sum", "average", "ratio", "share_meeting_threshold", "change_over_time", "breakdown", "quote"] },
+                answer_format: { type: "string", enum: ["narrative", "number", "table", "makerble_data"] },
+                answer_preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"], description: "The Makerble data preset, for makerble_data" },
+                recommended_source: { type: "object", description: "e.g. {kind: 'preset', preset: 'target_vs_actual'} or {kind: 'tool', tool: 'GetSessionsAndAttendance'}" },
+                word_limit: { type: "number", description: "The funder's word limit, if any" },
+                metrics: {
+                  type: "array",
+                  items: { type: "object", properties: { type: { type: "string" }, id: { type: "number" } }, required: ["type", "id"] },
+                },
+              },
+              required: ["wording"],
+            },
+          },
+        },
+      },
+      handler: ({ id, delete: remove, ...body }) => {
+        if (id && remove) return del(`/requirement_sets/${id}`);
+        return id ? patch(`/requirement_sets/${id}`, body) : post("/requirement_sets", body);
+      },
     },
 
     {
