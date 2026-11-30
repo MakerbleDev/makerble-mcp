@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 391 Makerble MCP tool definitions.
+ * All 393 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11157,7 +11157,7 @@ export function buildTools(api) {
       description:
         "Decide a Suggested Merge from makerble_list_suggested_merges. decision 'merge' merges its Contacts into " +
         "one, keeping the Contact created first unless you give winner_contact_id (one of its Contacts); the others " +
-        "are merged into it within a few minutes, and someone can undo it with Unmerge on the Merge Contacts page. " +
+        "are merged into it within a few minutes, and it can be undone with makerble_unmerge_contacts. " +
         "decision 'not_duplicates' records that they are different people, so they are not suggested together " +
         "again from any source. ALWAYS show the user the Contacts and get their confirmation in the chat before " +
         "merging; never merge on your own initiative. Returns the suggested merge with its new status, and for a " +
@@ -11175,6 +11175,48 @@ export function buildTools(api) {
         decision === "merge"
           ? post(`/suggested_merges/${id}/merge`, { winner_id: winner_contact_id })
           : post(`/suggested_merges/${id}/reject`, {}),
+    },
+
+    {
+      name: "makerble_list_contact_merges",
+      description:
+        "List the merges of two Contacts (Beneficiaries) in an Organisation that can still be undone, newest " +
+        "first. Each one has id, contact {id, name} (the Contact that was kept), merged_contact {id, name} (the " +
+        "Contact merged into it, which no longer appears in Makerble), merged_by {id, name} and merged_at. Pass " +
+        "beneficiary_id to see the Contacts merged into one Contact. Only Organisation Admins (organisation " +
+        "editors) can list or undo merges. To undo one, use makerble_unmerge_contacts with its id.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (Charity) ID" },
+          beneficiary_id: { type: "number", description: "Only merges into this Contact (the Contact that was kept)" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+          last_synced_datetime: { type: "string", description: "ISO 8601: only merges made after this time" },
+        },
+        required: ["charity_id"],
+      },
+      handler: (p) => get("/contact_merges", p),
+    },
+
+    {
+      name: "makerble_unmerge_contacts",
+      description:
+        "Undo a merge of two Contacts (Beneficiaries), as Unmerge does on the Contact's profile: the merged-away " +
+        "Contact comes back with its own details, Surveys (Stories) and history, and both Contacts exist " +
+        "separately again. Use it when two different people were merged by mistake, for example after " +
+        "makerble_review_suggested_merge. Find the id with makerble_list_contact_merges. ALWAYS show the user the " +
+        "two Contacts and get their confirmation in the chat before unmerging. Returns contact {id, name} (the " +
+        "Contact that was kept) and restored_contact {id, name}. Only Organisation Admins can unmerge; a merge you " +
+        "can't undo, or one already undone, returns not found.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The merge ID, from makerble_list_contact_merges" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => post(`/contact_merges/${id}/unmerge`, {}),
     },
 
     // ─── Scan for duplicate contacts (CP-6010) ──────────────────────────────
@@ -11210,7 +11252,7 @@ export function buildTools(api) {
       description:
         "Decide a set of Contacts found by makerble_find_duplicate_contacts. decision 'merge' merges them into one, " +
         "keeping the Contact created first unless you give winner_contact_id (one of contact_ids); the others are " +
-        "merged into it within a few minutes, and someone can undo it with Unmerge on the Merge Contacts page. " +
+        "merged into it within a few minutes, and it can be undone with makerble_unmerge_contacts. " +
         "decision 'not_duplicates' records that they are different people, so they are never suggested together " +
         "again, by the scan, the background check of new Contacts or a Merge Rule. ALWAYS show the user the " +
         "Contacts and get their confirmation in the chat before merging; never merge on your own initiative. " +
