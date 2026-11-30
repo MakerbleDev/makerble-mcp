@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 402 Makerble MCP tool definitions.
+ * All 408 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -8311,6 +8311,127 @@ export function buildTools(api) {
       },
       handler: ({ send_test, ...body }) =>
         post(send_test ? "/feature_launches/email_test" : "/feature_launches/email_preview", body),
+    },
+
+    {
+      name: "makerble_get_weekly_email",
+      description:
+        "Get one week's weekly email of feature announcements: the email Makerble sends its users each week about " +
+        "new features (Site Overview › Weekly email). Makerble staff (System Access) only.\n\n" +
+        "A week runs Monday to Sunday. Its email is filled automatically with the feature launches of Makerble's " +
+        "own announcements that start that week, and staff can add, remove and reorder them, write a subject and an " +
+        "opening paragraph, pause it, and approve it. Each person gets only the items whose announcement they are in " +
+        "the audience of; Contacts with a login, Survey Portal users and people who turned it off get nothing, and a " +
+        "week with no items sends nothing.\n\n" +
+        "Leave week out for the coming week's email (this week's until it has been sent, then next week's), or send " +
+        "any date in another week. Returns week_starts_on, status (open or sent), editable, paused, subject, intro, " +
+        "send_at (when it goes automatically), waiting_for_approval (true while it needs makerble_approve_weekly_email), " +
+        "items (feature_launch_id, name, position, source), sent_at, recipients_count, and setting (how it is sent).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+        },
+      },
+      handler: (p) => get("/weekly_feature_email", p),
+    },
+
+    {
+      name: "makerble_list_weekly_emails",
+      description:
+        "List every week's weekly email of feature announcements, newest week first, with each one's items, status, " +
+        "when it was sent and to how many people. Makerble staff only. Use makerble_get_weekly_email for one week.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number", description: "Page number (default 1)" },
+          per_page: { type: "number", description: "Results per page (default 10, max 200)" },
+        },
+      },
+      handler: (p) => get("/weekly_feature_emails", p),
+    },
+
+    {
+      name: "makerble_update_weekly_email",
+      description:
+        "Change one week's weekly email of feature announcements: its items (feature launches) and their order, its " +
+        "subject, its opening paragraph, or pause it. Makerble staff only. Only what you send changes.\n\n" +
+        "feature_launch_ids is the WHOLE list of items, in order (up to 10): launches left out are removed, and stay " +
+        "removed when the week fills again from new announcements; new ones are added. A week that has been sent, " +
+        "or is over, can't change. paused: true stops it sending until you send paused: false.\n\n" +
+        "Workflow to prepare the coming week's email: makerble_get_weekly_email to see what filled it, " +
+        "makerble_list_feature_launches to find other launches, this tool to set the items and intro, " +
+        "makerble_preview_weekly_email to check it as a few different users get it, then makerble_approve_weekly_email " +
+        "if the setting is Send once approved. Returns the week's email after the change.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+          feature_launch_ids: {
+            type: "array",
+            maxItems: 10,
+            items: { type: "number" },
+            description: "Every item, in order, from makerble_list_feature_launches. Send [] to remove them all",
+          },
+          subject: { type: "string", description: "The subject. Send an empty string to name the features" },
+          intro: { type: "string", description: "An opening paragraph, up to 1000 characters" },
+          paused: { type: "boolean", description: "true to stop it sending, false to resume it" },
+        },
+      },
+      handler: (body) => patch("/weekly_feature_email", body),
+    },
+
+    {
+      name: "makerble_preview_weekly_email",
+      description:
+        "See one week's weekly email of feature announcements as one Makerble user would get it, sending nothing: " +
+        "only the items whose announcement they are in the audience of, with their name and unsubscribe link. " +
+        "Makerble staff only. Leave user_email out to see your own.\n\n" +
+        "Returns to, gets_email, and either subject, feature_launch_ids (their items), html and text, or, when they " +
+        "would get nothing, left_out saying why (they turned it off, a Contact with a login or Survey Portal user, " +
+        "unconfirmed, or in the audience of none of the week's items).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+          user_email: { type: "string", description: "See it as this Makerble user gets it. Leave out for your own" },
+        },
+      },
+      handler: (body) => post("/weekly_feature_email/preview", body),
+    },
+
+    {
+      name: "makerble_approve_weekly_email",
+      description:
+        "Approve and send one week's weekly email of feature announcements: records that you approved it, resumes " +
+        "it if paused, and sends it to everyone who gets it STRAIGHT AWAY. This emails real users and can't be " +
+        "undone, so preview it first and only do this when a person has asked you to send it. Makerble staff only. " +
+        "A week with no items, or one already sent, is refused. Returns the week's email, now sent.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+        },
+      },
+      handler: (body) => post("/weekly_feature_email/approve", body),
+    },
+
+    {
+      name: "makerble_set_weekly_email_sending",
+      description:
+        "Change how the weekly email of feature announcements is sent, for every week. send_mode 'automatic' (Send " +
+        "automatically) sends each week's email on its day and hour unless it is paused; 'approval' (Send once " +
+        "approved) waits for makerble_approve_weekly_email. send_day is 1 (Monday) to 7 (Sunday) and send_hour 0 to " +
+        "23, in UK time. Only what you send changes. Makerble staff only. Returns the setting.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          send_mode: { type: "string", enum: ["automatic", "approval"] },
+          send_day: { type: "number", description: "1 (Monday) to 7 (Sunday)" },
+          send_hour: { type: "number", description: "0 to 23, UK time" },
+        },
+      },
+      handler: (body) => patch("/weekly_feature_email/setting", body),
     },
 
     {
