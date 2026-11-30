@@ -11027,9 +11027,10 @@ export function buildTools(api) {
         "\nGive filter_data (the same filters as Manage Contacts, e.g. { created_at_from: '01/01/2026 - 31/03/2026' } " +
         "for Contacts added in a date range, or { stories_created_at_from: '01/01/2026 - 31/03/2026' } for Contacts with " +
         "activity in that range; dates are dd/mm/yyyy, never ISO) or project_id to count only those Contacts' households. A household counts when at " +
-        "least one of its members matches. Households reflect the relationships ongoing today. Only Contacts you may " +
-        "see are counted. " +
-        "\nReturns { total_households, contacts_in_households, data: [{ make_up, roles, households }] }, most common " +
+        "least one of its members matches. Households reflect the relationships ongoing today. Each make-up counts " +
+        "every member so the numbers are right; hidden_contacts says how many of them you don't have permission to " +
+        "see (they are never named). " +
+        "\nReturns { total_households, contacts_in_households, hidden_contacts, data: [{ make_up, roles, households, hidden_contacts }] }, most common " +
         "make-up first; make_up reads e.g. '1 Child + 2 Parents' and roles is { Child: 1, Parent: 2 }.",
       inputSchema: {
         type: "object",
