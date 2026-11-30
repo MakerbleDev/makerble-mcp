@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 392 Makerble MCP tool definitions.
+ * All 393 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11012,6 +11012,38 @@ export function buildTools(api) {
         required: ["organisation_id"],
       },
       handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/age_band_counts`, params),
+    },
+
+    // ── Households (CP-9067) ──────────────────────────────────────────────────
+    {
+      name: "makerble_count_households",
+      description:
+        "Count the households (families) an Organisation's Contacts (Beneficiaries) are in, and what those households " +
+        "are made up of: the households panel on Manage Contacts. Use it to answer 'how many families did we work " +
+        "with this quarter' or 'how many single-parent families are in this project'. " +
+        "\nA household is a group of Contacts linked, directly or through other Contacts, by Relationships in " +
+        "Relationship Categories that count as a household (see makerble_list_relationship_categories, " +
+        "counts_as_household; set it with makerble_update_relationship_category). If no category counts, every count is 0. " +
+        "\nGive filter_data (the same filters as Manage Contacts, e.g. { created_at_from: '01/01/2026 - 31/03/2026' } " +
+        "for Contacts added in a date range, or { stories_created_at_from: '01/01/2026 - 31/03/2026' } for Contacts with " +
+        "activity in that range; dates are dd/mm/yyyy, never ISO) or project_id to count only those Contacts' households. A household counts when at " +
+        "least one of its members matches. Households reflect the relationships ongoing today. Only Contacts you may " +
+        "see are counted. " +
+        "\nReturns { total_households, contacts_in_households, data: [{ make_up, roles, households }] }, most common " +
+        "make-up first; make_up reads e.g. '1 Child + 2 Parents' and roles is { Child: 1, Parent: 2 }.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID" },
+          filter_data: {
+            type: "object",
+            description: "Manage Contacts filters choosing the Contacts, e.g. { project_ids: ['572'] } or { household: 'in' }",
+          },
+          project_id: { type: "number", description: "Optional: count only this Project's Contacts" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/household_counts`, params),
     },
 
     // ── Snapshot (CP-8903) ────────────────────────────────────────────────────
