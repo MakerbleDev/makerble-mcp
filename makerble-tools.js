@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 407 Makerble MCP tool definitions.
+ * All 408 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -2146,6 +2146,59 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/beneficiaries/${id}`),
+    },
+
+    {
+      name: "makerble_update_contact_bio_fields",
+      description:
+        "Change a Contact's (Beneficiary's) answers to Bio fields: the fields on their Contact Forms (Beneficiary Categories), " +
+        "such as School, Gender or Date of birth. Use it to correct or fill in a few answers without re-sending the whole Contact. " +
+        "Each field is { field_class, field_id, value }: " +
+        "field_class \"CustomField\" (a text, number, date, time or telephone field) with the field's id and a string value; " +
+        "\"RatioSet\" (a Dropdown) with the Dropdown's id and value as an array of answer (SubRatio) ids, [] to clear it; " +
+        "or \"BeneficiaryColumn\" with field_id \"date_of_birth\" (YYYY-MM-DD) or \"address\" and a string value. " +
+        "Dates may be YYYY-MM-DD and times HH:MM (24-hour). A blank string clears an answer, except on a mandatory field. " +
+        "Workflow: 1) makerble_get_contact for the Contact and the forms they are on; " +
+        "2) makerble_list_contact_bio_form_fields (beneficiary_category_ids) for the field ids and types, " +
+        "and makerble_list_answer_choices (ratio_set_ids) for Dropdown answer ids; " +
+        "3) call this tool with up to 50 fields. " +
+        "Every field is checked before anything is saved, so one refused field leaves the Contact unchanged. A field is refused when: " +
+        "you can't edit the Contact (Charity Editors, and Project Editors or Changemakers on one of its projects as the organisation allows); " +
+        "Field Visibility hides it from you; it isn't on any of the Contact's own forms; it is a file, signature, weekly availability " +
+        "or extended table field, or an email the organisation messages Contacts through (change those on the Contact's Edit Bio page); " +
+        "a mandatory field is left empty; or a Dropdown answer isn't one of its choices. " +
+        "Returns {data: [{field_class, field_id, value}]}, value being what the field now shows (Dropdown answers joined with ', '), " +
+        "or {errors: [...]} explaining what was refused.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Contact (Beneficiary) ID." },
+          fields: {
+            type: "array",
+            minItems: 1,
+            maxItems: 50,
+            description: "The answers to change.",
+            items: {
+              type: "object",
+              properties: {
+                field_class: { type: "string", enum: ["CustomField", "RatioSet", "BeneficiaryColumn"] },
+                field_id: {
+                  type: ["number", "string"],
+                  description: "The CustomField or RatioSet (Dropdown) id, or \"date_of_birth\" / \"address\" for a BeneficiaryColumn.",
+                },
+                value: {
+                  type: ["string", "array"],
+                  items: { type: "number" },
+                  description: "A string, or for a Dropdown an array of answer (SubRatio) ids.",
+                },
+              },
+              required: ["field_class", "field_id", "value"],
+            },
+          },
+        },
+        required: ["id", "fields"],
+      },
+      handler: ({ id, fields }) => patch(`/beneficiaries/${id}/bio_fields`, { fields }),
     },
 
     // ── Versions (audit trail) ─────────────────────────────────────────────────
