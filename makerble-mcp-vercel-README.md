@@ -1,6 +1,6 @@
 # Makerble MCP Server — Vercel Deployment
 
-Connects Claude, ChatGPT, and other AI assistants directly to Makerble. Exposes **393 tools** covering the full Makerble API.
+Connects Claude, ChatGPT, and other AI assistants directly to Makerble. Exposes **395 tools** covering the full Makerble API.
 
 Non-technical users get their personal link from Makerble itself (**User Settings, then AI assistants**), where they choose which organisation its use is billed to, or from **`/connect`** — no curl, no config files, no tokens to hunt down.
 

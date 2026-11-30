@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 393 Makerble MCP tool definitions.
+ * All 395 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -5489,8 +5489,9 @@ export function buildTools(api) {
         "List an organisation's Relationship Categories: the kinds of relationship Contacts (Beneficiaries) can have " +
         "with each other, each with two sides, e.g. School & Pupil or Mother & Son (parent_title and child_title). " +
         "Use an id with makerble_create_signup_page (fixed) or makerble_create_permitted_relationship. Any member of the " +
-        "organisation can list them. " +
-        "Returns { page, page_size, page_count, total_count, data: [{ id, parent_title, child_title, created_at, updated_at }] }.",
+        "organisation can list them. counts_as_household says whether Contacts linked by the category are counted as " +
+        "one household (family), e.g. Parent & Child or Partner & Partner. " +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, parent_title, child_title, counts_as_household, created_at, updated_at }] }.",
       inputSchema: {
         type: "object",
         properties: {
@@ -5516,18 +5517,45 @@ export function buildTools(api) {
         "\nAlways call makerble_list_relationship_categories first and reuse a category that already fits. The same " +
         "pair of titles can't exist twice in an organisation, whatever their case: the API then answers 422 with " +
         "errors ['Already exists'] and existing_id, the id of the one already there; use that id instead. " +
+        "\nSet counts_as_household to true for a family relationship (e.g. Parent & Child, Partner & Partner): " +
+        "Contacts linked by it, directly or through other Contacts, are then counted as one household. " +
         "\nOnly organisation editors (Organisation Admins) may create them; anyone else gets 403. " +
-        "Returns the category: { id, parent_title, child_title, created_at, updated_at }.",
+        "Returns the category: { id, parent_title, child_title, counts_as_household, created_at, updated_at }.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "The organisation. Optional if you belong to only one organisation." },
           parent_title: { type: "string", description: "The first side, e.g. Parent" },
           child_title: { type: "string", description: "The second side, e.g. Child" },
+          counts_as_household: { type: "boolean", description: "Whether Contacts linked by this category count as one household. Defaults to false." },
         },
         required: ["parent_title", "child_title"],
       },
       handler: (p) => post("/relationship_categories", p),
+    },
+
+    {
+      name: "makerble_update_relationship_category",
+      description:
+        "Change a Relationship Category: its titles (parent_title, child_title) or whether it counts as a household " +
+        "(counts_as_household). This is 'Edit' on the organisation's Relationship Types page. " +
+        "\nUse it to mark the family relationships an organisation uses (e.g. Parent & Child, Partner & Partner) so " +
+        "that Contacts linked by them, directly or through other Contacts, are counted as one household. Households " +
+        "are recalculated in the background within a few minutes. Get the id from makerble_list_relationship_categories. " +
+        "\nOnly organisation editors (Organisation Admins) may change them; anyone else gets 403. Renaming to a pair of " +
+        "titles that already exists answers 422. " +
+        "Returns the category: { id, parent_title, child_title, counts_as_household, created_at, updated_at }.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Relationship Category" },
+          parent_title: { type: "string", description: "The new first side, e.g. Parent" },
+          child_title: { type: "string", description: "The new second side, e.g. Child" },
+          counts_as_household: { type: "boolean", description: "Whether Contacts linked by this category count as one household" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...body }) => patch(`/relationship_categories/${id}`, body),
     },
 
     {
@@ -11060,6 +11088,39 @@ export function buildTools(api) {
         required: ["organisation_id"],
       },
       handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/age_band_counts`, params),
+    },
+
+    // ── Households (CP-9067) ──────────────────────────────────────────────────
+    {
+      name: "makerble_count_households",
+      description:
+        "Count the households (families) an Organisation's Contacts (Beneficiaries) are in, and what those households " +
+        "are made up of: the households panel on Manage Contacts. Use it to answer 'how many families did we work " +
+        "with this quarter' or 'how many single-parent families are in this project'. " +
+        "\nA household is a group of Contacts linked, directly or through other Contacts, by Relationships in " +
+        "Relationship Categories that count as a household (see makerble_list_relationship_categories, " +
+        "counts_as_household; set it with makerble_update_relationship_category). If no category counts, every count is 0. " +
+        "\nGive filter_data (the same filters as Manage Contacts, e.g. { created_at_from: '01/01/2026 - 31/03/2026' } " +
+        "for Contacts added in a date range, or { stories_created_at_from: '01/01/2026 - 31/03/2026' } for Contacts with " +
+        "activity in that range; dates are dd/mm/yyyy, never ISO) or project_id to count only those Contacts' households. A household counts when at " +
+        "least one of its members matches. Households reflect the relationships ongoing today. Each make-up counts " +
+        "every member so the numbers are right; hidden_contacts says how many of them you don't have permission to " +
+        "see (they are never named). " +
+        "\nReturns { total_households, contacts_in_households, hidden_contacts, data: [{ make_up, roles, households, hidden_contacts }] }, most common " +
+        "make-up first; make_up reads e.g. '1 Child + 2 Parents' and roles is { Child: 1, Parent: 2 }.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID" },
+          filter_data: {
+            type: "object",
+            description: "Manage Contacts filters choosing the Contacts, e.g. { project_ids: ['572'] } or { household: 'in' }",
+          },
+          project_id: { type: "number", description: "Optional: count only this Project's Contacts" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/household_counts`, params),
     },
 
     // ── Snapshot (CP-8903) ────────────────────────────────────────────────────
