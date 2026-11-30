@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 401 Makerble MCP tool definitions.
+ * All 405 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -8606,6 +8606,118 @@ export function buildTools(api) {
         required: ["id", "user_id"],
       },
       handler: ({ id, user_id }) => post(`/tours/${id}/reminders`, { user_id }),
+    },
+
+    // ── Social posts (CP-9437) ──────────────────────────────────────────────
+    {
+      name: "makerble_list_social_posts",
+      description:
+        "List social posts (CP-9437): a feature launch's posts for Makerble's own LinkedIn company page, Instagram " +
+        "and X, at most one per channel for each launch, reviewed by Makerble staff in Site Overview › Social " +
+        "posts. They are only ever about Makerble's feature launches (makerble_list_feature_launches), never an " +
+        "organisation's data. Each has its channel (linkedin, instagram or x), copy (body), media (the launch's " +
+        "still_frame, gif or video, an uploaded image, or none) with media_url and alt text, link_url, planned_at " +
+        "and status: draft, approved, scheduled, published or failed. Posts come by planned time, those without " +
+        "one last. Narrow them with feature_launch_id, channel, status or week (any date in the week; weeks start " +
+        "on Monday). Send id to get one post. Makerble staff (System Access) only; anyone else gets 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "One social post to get. Leave out to list them." },
+          feature_launch_id: { type: "number", description: "Only this feature launch's posts, from makerble_list_feature_launches" },
+          channel: { type: "string", enum: ["linkedin", "instagram", "x"] },
+          status: { type: "string", enum: ["draft", "approved", "scheduled", "published", "failed"] },
+          week: { type: "string", description: "Only posts planned in the week holding this date (YYYY-MM-DD)" },
+          page: { type: "number" },
+          per_page: { type: "number" },
+          last_synced_datetime: { type: "string", description: "Only posts changed after this ISO 8601 time" },
+        },
+      },
+      handler: ({ id, ...p }) => (id ? get(`/social_posts/${id}`) : get("/social_posts", p)),
+    },
+
+    {
+      name: "makerble_save_social_post",
+      description:
+        "Create or update a draft social post for a feature launch, for Makerble's LinkedIn company page, " +
+        "Instagram or X. Makerble staff (System Access) only. This only ever writes drafts: it never approves, " +
+        "schedules or publishes, so a person reviews every post in Site Overview › Social posts.\n\n" +
+        "Without id it creates one: feature_launch_id, channel and body are needed, and a launch can have one post " +
+        "per channel. With id it changes only the fields sent (send null or an empty string to clear one); the " +
+        "channel never changes, and changing an approved post sends it back to draft. A published post can't be " +
+        "changed.\n\n" +
+        "Channel rules: x is at most 280 characters, counting a link as 23 after a space. instagram is for Major " +
+        "feature launches only, needs media, is at most 2,200 characters, and because a caption's link isn't " +
+        "clickable, a post with a link must say the setting's wording, \"link in bio\" unless changed " +
+        "(makerble_set_social_post_settings). linkedin is at most 3,000 characters with an image or GIF, not a " +
+        "video. Minor and Standard launches get a LinkedIn and an X post if wanted; Major launches get all three.\n\n" +
+        "media is still_frame, gif or video (the launch must already have it: see makerble_get_feature_launch), " +
+        "image (send image as { filename, data } with the data in base64: a PNG, JPG, GIF or WebP up to 5 MB) or " +
+        "none; every media but none needs media_alt. Leave out planned_at and it is 10:00 UK time on the start " +
+        "date of the launch's first announcement; leave out link_url and it is the blog post for a Major launch, " +
+        "otherwise the launch's deep link.\n\n" +
+        "Workflow: get the launch with makerble_get_feature_launch and write each channel's copy from its " +
+        "short_description and email_description, in the words people see in Makerble (Contacts, Surveys, " +
+        "organisation). Check makerble_list_social_posts with feature_launch_id first and update a channel's post " +
+        "if it exists.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The social post to update. Leave out to create one." },
+          feature_launch_id: { type: "number", description: "For a new post: the feature launch, from makerble_list_feature_launches" },
+          channel: { type: "string", enum: ["linkedin", "instagram", "x"], description: "For a new post only" },
+          body: { type: "string", description: "The post's copy, within the channel's limit" },
+          media: { type: "string", enum: ["none", "still_frame", "gif", "video", "image"] },
+          media_alt: { type: ["string", "null"], description: "What the media shows, for screen readers, up to 250 characters" },
+          image: {
+            type: "object",
+            description: "For media: image, the file as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          link_url: { type: ["string", "null"], description: "An https address" },
+          planned_at: { type: ["string", "null"], description: "When it should go out, ISO 8601" },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/social_posts/${id}`, body) : post("/social_posts", body)),
+    },
+
+    {
+      name: "makerble_approve_social_post",
+      description:
+        "Approve a draft social post, or send an approved or failed one back to draft, as the Approve and Send " +
+        "back to draft buttons in Site Overview › Social posts do. Makerble staff (System Access) only. These " +
+        "posts go out from Makerble's public company profiles, so only approve when the person you are helping " +
+        "has read the post and asked you to approve it. Approving needs the post to pass its channel's rules and " +
+        "to have a planned_at. With the setting Publish once approved (the default) only approved posts are " +
+        "published. Returns the post with its new status, or errors saying why it can't change.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The social post, from makerble_list_social_posts" },
+          decision: { type: "string", enum: ["approve", "send_back"], description: "approve, or send_back to draft" },
+        },
+        required: ["id", "decision"],
+      },
+      handler: ({ id, decision }) => post(`/social_posts/${id}/${decision === "send_back" ? "send_back" : "approve"}`),
+    },
+
+    {
+      name: "makerble_set_social_post_settings",
+      description:
+        "Get or change how Makerble's social posts are published, as at the top of Site Overview › Social posts. " +
+        "publish_mode once_approved (the default) publishes only approved posts; automatically publishes drafts " +
+        "too when their planned time comes. instagram_link_wording is what an Instagram post with a link must say " +
+        "(\"link in bio\" to start with). Send no fields to just read them. Makerble staff (System Access) only; " +
+        "only change them when the person you are helping asks.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          publish_mode: { type: "string", enum: ["once_approved", "automatically"] },
+          instagram_link_wording: { type: "string", description: "Up to 60 characters" },
+        },
+      },
+      handler: (p) => (Object.keys(p).length ? patch("/social_post_settings", p) : get("/social_post_settings")),
     },
 
     // ── Guidance Panels ───────────────────────────────────────────────────────
