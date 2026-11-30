@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 398 Makerble MCP tool definitions.
+ * All 401 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10335,6 +10335,103 @@ export function buildTools(api) {
         },
       },
       handler: ({ id, ...body }) => (id ? patch(`/report_templates/${id}`, body) : post("/report_templates", body)),
+    },
+
+    // ── Reporting Cycles: a series of reports owed to one recipient (CP-8227) ──
+    {
+      name: "makerble_list_reporting_cycles",
+      description:
+        "List Reporting Cycles in Makerble ReportMaker. A Reporting Cycle is a series of reports owed to one " +
+        "recipient (e.g. 'quarterly to Comic Relief'), each Deadline saying which Report Template, which projects " +
+        "and albums, which timeframe and when it is due. Use it to check whether a cycle already exists before " +
+        "setting one up, or to find a cycle's id. A Charity Editor (Organisation Admin) sees every cycle of the " +
+        "Organisation; anyone else sees only the cycles they are an Editor or Reporter of. Returns the list envelope " +
+        "{page, page_size, page_count, total_count, data}; each cycle has id, charity_id, name, recipient, editor_ids, " +
+        "reporter_ids, deadline_count, next_deadline {id, name, submission_deadline} and updated_at. Use " +
+        "makerble_get_reporting_cycle for its Deadlines.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID; leave out for every Organisation the user belongs to" },
+          q: { type: "string", description: "Words in the name or the recipient" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Cycles per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only cycles changed after it" },
+        },
+      },
+      handler: (p) => get("/reporting_cycles", p),
+    },
+
+    {
+      name: "makerble_get_reporting_cycle",
+      description:
+        "Read one Reporting Cycle: its name, recipient, reporting_guidance, nuance, editors and reporters " +
+        "({id, name}), and its deadlines in due order. Each Deadline (the report owed) has id, name, report_template " +
+        "{id, name}, timeframe_from, timeframe_to, submission_deadline, projects and albums (its Work to include, " +
+        "each {id, name}), exclusive_focus_filter_data (the Contact filters the report is limited to), " +
+        "reporting_guidance, nuance, editors and reporters. Use the Deadline ids to change or remove Deadlines with " +
+        "makerble_save_reporting_cycle. Returns 404 for a cycle the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Reporting Cycle ID" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/reporting_cycles/${id}`),
+    },
+
+    {
+      name: "makerble_save_reporting_cycle",
+      description:
+        "Create a Reporting Cycle, or change one (pass id), the same as the Create/Edit Reporting Cycle page. A " +
+        "Reporting Cycle is a series of reports owed to one recipient, each Deadline saying which Report Template " +
+        "(from makerble_list_report_templates), which projects and albums (project_ids, album_ids), which timeframe " +
+        "(timeframe_from to timeframe_to, YYYY-MM-DD) and when it is due (submission_deadline). Give every Deadline " +
+        "explicit dates: for 'quarterly' write out each quarter. editor_ids and reporter_ids are user ids of " +
+        "colleagues in the Organisation (makerble_list_users); when given they replace the current list, and when " +
+        "left out they stay as they are. When changing a cycle, give an existing Deadline's id (from " +
+        "makerble_get_reporting_cycle) to change it, or it is added as a new Deadline, and {id, _destroy: true} " +
+        "removes one; Deadlines not listed are kept. Every id must belong to the Organisation: people from " +
+        "elsewhere, another Organisation's projects or albums, or a Report Template it can't use are refused. " +
+        "Returns the saved cycle as makerble_get_reporting_cycle does; a problem comes back as errors, e.g. " +
+        "'Deadline \"Q1\": Timeframe from must be on or before timeframe to'. Creating requires a Charity Editor " +
+        "(Organisation Admin); changing requires a Charity Editor or an Editor of the cycle. Deleting is only on " +
+        "the Reporting Cycle's page.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Reporting Cycle to change; leave out to create one" },
+          charity_id: { type: "number", description: "The Organisation (charity) ID, when creating" },
+          name: { type: "string", description: "e.g. 'Comic Relief 2027'" },
+          recipient: { type: "string", description: "Who the reports go to, e.g. 'Comic Relief'" },
+          reporting_guidance: { type: "string", description: "What the recipient asks every report to cover" },
+          nuance: { type: "string", description: "What the people writing the reports should bear in mind" },
+          editor_ids: { type: "array", items: { type: "number" }, description: "Colleagues who may change the cycle" },
+          reporter_ids: { type: "array", items: { type: "number" }, description: "Colleagues who contribute to its reports" },
+          deadlines: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number", description: "An existing Deadline's ID, to change or remove it" },
+                name: { type: "string", description: "e.g. 'Q1 2027 report'" },
+                report_template_id: { type: "number" },
+                timeframe_from: { type: "string", description: "YYYY-MM-DD, the first day the report covers" },
+                timeframe_to: { type: "string", description: "YYYY-MM-DD, on or after timeframe_from" },
+                submission_deadline: { type: "string", description: "YYYY-MM-DD, when the report is due" },
+                project_ids: { type: "array", items: { type: "number" }, description: "Work to include: projects" },
+                album_ids: { type: "array", items: { type: "number" }, description: "Work to include: albums" },
+                exclusive_focus_filter_data: { type: "object", description: "Exclusive Focus: the Contact filters the report is limited to" },
+                reporting_guidance: { type: "string" },
+                nuance: { type: "string" },
+                editor_ids: { type: "array", items: { type: "number" } },
+                reporter_ids: { type: "array", items: { type: "number" } },
+                _destroy: { type: "boolean", description: "true with id removes the Deadline" },
+              },
+            },
+          },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/reporting_cycles/${id}`, body) : post("/reporting_cycles", body)),
     },
 
     // ── Requirement Sets: a funder's reporting requirements (CP-9404) ───────────
