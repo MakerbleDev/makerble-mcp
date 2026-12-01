@@ -9834,8 +9834,10 @@ export function buildTools(api) {
         "the public library), and the user must manage each Project or be an Admin of its organisation. A closed " +
         "Project, or one whose Project Category doesn't allow other Surveys, can't take it. Every Project is " +
         "checked first, so if one is refused (404 or 422, naming it) none is added. A Project that already uses " +
-        "the Survey is left as it is. Returns data: survey_id, added_project_ids and existing_project_ids (those " +
-        "that already used it).",
+        "the Survey is left as it is. When the Survey has Shared Intervals (shared waves) in a Project's own " +
+        "organisation, shared waves are turned on automatically for that Project's survey campaign, including " +
+        "one that already used the Survey, so answers are recorded against those Intervals. Returns data: " +
+        "survey_id, added_project_ids and existing_project_ids (those that already used it).",
       inputSchema: {
         type: "object",
         properties: {
