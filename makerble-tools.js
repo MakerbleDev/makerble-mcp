@@ -6984,7 +6984,7 @@ export function buildTools(api) {
         "organisation can read it (others get 403; another organisation's returns 404). Find the id with " +
         "makerble_list_event_formats. Use it to check whether a format is a one-to-one or group appointment " +
         "and how long its appointments last. " +
-        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), past_attendance_form_ids (Surveys it recorded attendance through before, whose attendance still counts), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7009,7 +7009,7 @@ export function buildTools(api) {
         "cancellation_guest_status_id (one of its Guest Statuses, usually Cancelled). " +
         "To use it in a Project afterwards, add it to the Project in Makerble. " +
         "Invalid settings return 422 with errors listing each problem. " +
-        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), past_attendance_form_ids (Surveys it recorded attendance through before, whose attendance still counts), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7043,14 +7043,14 @@ export function buildTools(api) {
         "can edit it (others get 403; another organisation's returns 404). Use it to rename a format, change " +
         "its Guest Statuses, or set whether it is a one-to-one or group appointment (appointment_type; null " +
         "for Not an appointment), its default length, and the preparation and debrief time either side, or turn " +
-        "on the 'Add to Calendar' email to guests and whether they can cancel from it. Remove the cancellation " +
+        "on the 'Add to Calendar' email to guests and whether they can cancel from it. When you change attendance_form_id, the old Survey is kept in past_attendance_form_ids so the attendance already recorded through it still counts. Remove the cancellation " +
         "Guest Status from guest_status_ids only after setting allow_guests_to_cancel to false. " +
         "Set is_organisation_default to true to make this the organisation's default Event Format, as Make default on the " +
         "Manage Event Formats page does: Makerble adds the default to a Project whenever events are turned on there (on " +
         "Project Preferences, by adding the Events app, or by a Project Automation), so the Project's staff can create events " +
         "straight away. It moves from any other format (an organisation has at most one); false stops this being the default. " +
         "Invalid settings return 422 with errors, e.g. a default length not in 5-minute steps. " +
-        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), past_attendance_form_ids (Surveys it recorded attendance through before, whose attendance still counts), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7059,6 +7059,7 @@ export function buildTools(api) {
           guest_status_ids: { type: "array", items: { type: "number" }, description: "The organisation's Guest Statuses (event states) its events use, in order" },
           survey_kiosk_enabled: { type: "boolean", description: "Self Check-in at its events" },
           attendance_form_id: { type: "number", description: "The Survey (Story Category) used to record attendance at its events" },
+          past_attendance_form_ids: { type: "array", items: { type: "number" }, description: "The Surveys it recorded attendance through before. Attendance recorded through them still counts in attendance figures (Event Attendance page, registers, attendance rates). Changing attendance_form_id adds the old Survey here automatically; send the list without one to stop its attendance counting, or [] for none" },
           appointment_type: {
             type: ["string", "null"],
             enum: ["one_to_one", "group", null],
