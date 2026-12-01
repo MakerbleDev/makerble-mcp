@@ -2132,6 +2132,7 @@ export function buildTools(api) {
       name: "makerble_get_contact",
       description:
         "Get a single Contact (Beneficiary) by ID, including all custom fields. " +
+        "Each custom field has field_class and field_id, which name the field itself for makerble_update_contact_bio_fields. " +
         "Opening a Contact this way is recorded in its Access Log (the audit trail of who viewed it), " +
         "under your name and marked as via MCP, so use makerble_list_contacts when you only need to find or scan Contacts. " +
         "Field Visibility (Settings → Field Visibility) can hide a field from you: such a custom field comes back with restricted: true and value: null, and a hidden built-in field (dob, mobile, email, address) comes back null and is named in restricted_fields. Restricted means you may not see the answer, not that it is blank; never guess it or ask the user to reveal it. " +
@@ -2158,9 +2159,10 @@ export function buildTools(api) {
         "\"RatioSet\" (a Dropdown) with the Dropdown's id and value as an array of answer (SubRatio) ids, [] to clear it; " +
         "or \"BeneficiaryColumn\" with field_id \"date_of_birth\" (YYYY-MM-DD) or \"address\" and a string value. " +
         "Dates may be YYYY-MM-DD and times HH:MM (24-hour). A blank string clears an answer, except on a mandatory field. " +
-        "Workflow: 1) makerble_get_contact for the Contact and the forms they are on; " +
-        "2) makerble_list_contact_bio_form_fields (beneficiary_category_ids) for the field ids and types, " +
-        "and makerble_list_answer_choices (ratio_set_ids) for Dropdown answer ids; " +
+        "Workflow: 1) makerble_get_contact: each of its custom_fields has field_class and field_id, which are exactly " +
+        "what this tool takes (its id is the field's place on a form, not the field: don't send that); " +
+        "for a field the Contact hasn't answered yet, makerble_list_contact_bio_form_fields gives the field id; " +
+        "2) makerble_list_answer_choices (ratio_set_ids: the Dropdown's field_id) for Dropdown answer ids; " +
         "3) call this tool with up to 50 fields. " +
         "Every field is checked before anything is saved, so one refused field leaves the Contact unchanged. A field is refused when: " +
         "you can't edit the Contact (Charity Editors, and Project Editors or Changemakers on one of its projects as the organisation allows); " +
