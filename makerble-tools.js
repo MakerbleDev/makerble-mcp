@@ -10493,7 +10493,9 @@ export function buildTools(api) {
         "library. A Report Template is the list of questions a report (to a funder, trustees, a commissioner) " +
         "has to answer. Use it to find a template's id before reading or changing it, or before writing a " +
         "Report's answers. Returns the list envelope {page, page_size, page_count, total_count, data}; each " +
-        "template has id, charity_id, name, description, recipient_type, theme, updated_at and questions, each " +
+        "template has id, charity_id, name, description, recipient_type, theme, created_for_report_id (set when " +
+        "ReportMaker saved the template for one Report, so the next report to the same recipient can reuse it; " +
+        "Manage Report Templates shows those only under its Made for a single report filter), updated_at and questions, each " +
         "with id, question_title, guidance_notes, nuance, position, expected_output_types (narrative, number, " +
         "chart, table, makerble_data) and output_settings (see makerble_save_report_template). Requires someone who can see " +
         "Report Templates in the Organisation (charity).",
@@ -10501,6 +10503,10 @@ export function buildTools(api) {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "The Organisation (charity) ID" },
+          made_for_single_report: {
+            type: "boolean",
+            description: "true for only the templates made for a single report, false to leave them out. Leave it out for every template",
+          },
           page: { type: "number" },
           per_page: { type: "number", description: "Templates per page (default 10, max 200)" },
           last_synced_datetime: { type: "string", description: "ISO 8601; only templates changed after it" },
@@ -10816,7 +10822,13 @@ export function buildTools(api) {
                 answer_shape: { type: "string", enum: ["count", "sum", "average", "ratio", "share_meeting_threshold", "change_over_time", "breakdown", "quote"] },
                 answer_format: { type: "string", enum: ["narrative", "number", "table", "makerble_data"] },
                 answer_preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"], description: "The Makerble data preset, for makerble_data" },
-                recommended_source: { type: "object", description: "e.g. {kind: 'preset', preset: 'target_vs_actual'} or {kind: 'tool', tool: 'GetSessionsAndAttendance'}" },
+                recommended_source: {
+                  type: "object",
+                  description:
+                    "Where the answer comes from: kind is preset (a Makerble data block), tracker (an existing tracker in a data " +
+                    "block), new_tracker (a tracker still to be made), tool (a ReportMaker read tool) or stories (worked out from " +
+                    "Stories, the last resort), e.g. {kind: 'tracker', key: 'CohortTracker', label: \"From the Cohort Tracker 'Attending 80% or more'\"}",
+                },
                 word_limit: { type: "number", description: "The funder's word limit, if any" },
                 metrics: {
                   type: "array",
