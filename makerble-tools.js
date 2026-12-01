@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 412 Makerble MCP tool definitions.
+ * All 415 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11675,6 +11675,83 @@ export function buildTools(api) {
         required: ["owner_type", "id"],
       },
       handler: ({ owner_type, id, ...body }) => put(`/${owner_type}s/${id}/snapshot_settings`, body),
+    },
+
+    {
+      name: "makerble_get_celebration_settings",
+      description:
+        "Get a Workspace's (Project) or Portfolio's (Album / Bundle) Impact Celebrations: the Impact Celebrations tab " +
+        "of its Preferences. Impact Celebrations announce good news automatically. Every hour Makerble checks the " +
+        "metrics its editors ticked: when one reaches its target (a dated target, or the one-off target when it has " +
+        "no dated ones), or when at least 80% of the Contacts (Beneficiaries) judged on a ticked Choice tracker " +
+        "(a Scale Indicator with a success direction) have improved between their first and latest answers, its " +
+        "colleagues see a popup announcement for 7 days. Each target, and each Choice tracker, celebrates once; " +
+        "anything already reached when first checked is recorded without a popup. Returns enabled (off until " +
+        "someone switches it on), metrics (every metric that can celebrate there, with the key to pass to " +
+        "makerble_set_celebration_settings, kind 'target' or 'improvement', celebrates_when, ticked, and can_tick " +
+        "with a reason when it can't be ticked) and celebrations (a page of those reached so far, newest first, " +
+        "each with the popup announcement Makerble showed or recorded_silently). Only whoever may edit the " +
+        "Workspace's or Portfolio's targets (its editors and Organisation Admins) can read it; others get 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          resource_type: { type: "string", enum: ["project", "album"], description: "Workspace (project) or Portfolio (album)" },
+          id: { type: "number", description: "The Workspace's (Project's) or Portfolio's (Album's) ID" },
+          page: { type: "number", description: "Page of celebrations (default 1)" },
+          per_page: { type: "number", description: "Celebrations per page (default 10, max 200)" },
+        },
+        required: ["resource_type", "id"],
+      },
+      handler: async ({ resource_type, id, page, per_page }) => {
+        const settings = await get(`/${resource_type}s/${id}/celebration_settings`);
+        const celebrations = await get(`/${resource_type}s/${id}/celebrations`, { page, per_page });
+        return { ...settings, celebrations };
+      },
+    },
+
+    {
+      name: "makerble_set_celebration_settings",
+      description:
+        "Switch a Workspace's (Project) or Portfolio's (Album / Bundle) Impact Celebrations on or off, and choose the " +
+        "metrics that celebrate, as the Impact Celebrations tab of its Preferences does. Call " +
+        "makerble_get_celebration_settings first and use the keys it lists under metrics (only those with can_tick: " +
+        "true). Send enabled (true or false) and/or metric_keys, the full list of metrics to tick (e.g. " +
+        "['Change-12', 'Indicator-7']; [] unticks every one). Whatever you leave out stays as it is. Tick only what is " +
+        "worth announcing to colleagues: a target on something like safeguarding concerns usually isn't. A metric " +
+        "already past its target when ticked is recorded without a popup, so ticking one never sets off a " +
+        "celebration by itself. Switching off stops new celebrations; popups already showing carry on until they " +
+        "end (use makerble_end_celebration to stop one). Only the Workspace's or Portfolio's editors and Organisation " +
+        "Admins can change it. Returns the settings after the change; a key that can't celebrate there is refused " +
+        "with an error naming it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          resource_type: { type: "string", enum: ["project", "album"], description: "Workspace (project) or Portfolio (album)" },
+          id: { type: "number", description: "The Workspace's (Project's) or Portfolio's (Album's) ID" },
+          enabled: { type: "boolean", description: "Whether Impact Celebrations are switched on" },
+          metric_keys: { type: "array", items: { type: "string" }, description: "Keys of the metrics to tick, e.g. 'Change-12'" },
+        },
+        required: ["resource_type", "id"],
+      },
+      handler: ({ resource_type, id, ...body }) => patch(`/${resource_type}s/${id}/celebration_settings`, body),
+    },
+
+    {
+      name: "makerble_end_celebration",
+      description:
+        "Stop an Impact Celebration's popup announcement showing now, as End now does on the Impact Celebrations tab " +
+        "of a Workspace's (Project) or Portfolio's (Album) Preferences. Use the celebration id from " +
+        "makerble_get_celebration_settings (celebrations). Only one whose announcement status is 'live' can be " +
+        "ended. Only the Workspace's or Portfolio's editors and Organisation Admins can end one. Returns the " +
+        "celebration with its announcement now ended.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The celebration's ID" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => post(`/celebrations/${id}/end`, {}),
     },
 
     {
