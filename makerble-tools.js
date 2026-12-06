@@ -1772,6 +1772,8 @@ export function buildTools(api) {
         "Enrolled or Waiting List). This is the same as 'Assign Contacts to projects' on the Contacts page in " +
         "Makerble: each Contact added gets an entry on their activity timeline and the Project's team is notified. " +
         "It does not create Contacts: use makerble_create_contact for a new person. " +
+        "A Project's preferences can restrict a status to chosen Teams and workspaces (state_permissions in " +
+        "makerble_get_project_settings); if the user may not give the status, nothing is added and a 403 explains why. " +
         "\nWhen to use: before makerble_create_survey_links with beneficiary_ids, when the Contacts aren't in the " +
         "Survey Campaign's Project yet (that call fails with 'not in the project' otherwise). Contacts created from " +
         "an email address by makerble_create_survey_links join the organisation but not the Project. " +
@@ -1813,6 +1815,9 @@ export function buildTools(api) {
         "'Move through projects' for the Contacts selected on the Manage Contacts page in Makerble. Each change is " +
         "made as if the Contact were moved one at a time from their profile: it appears in their History and the " +
         "Project's team is notified. " +
+        "A Project's preferences can restrict a status to chosen Teams and workspaces (state_permissions in " +
+        "makerble_get_project_settings). If the user may not give a chosen status, or may give no status in a Project " +
+        "they would remove Contacts from, the whole move is refused with a 403 and nobody is moved. " +
         "\nChoose the Contacts in one of two ways: beneficiary_ids (at most 500), or everyone matching filter_data " +
         "(the Manage Contacts filters, e.g. { project_ids: ['572'], beneficiary_state_ids: ['1'] }) minus " +
         "excluded_ids; project_id is a shortcut for 'Contacts in this Project'. With neither, every Contact you can " +
