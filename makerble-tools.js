@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 425 Makerble MCP tool definitions.
+ * All 426 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11624,7 +11624,51 @@ export function buildTools(api) {
       handler: ({ id }) => get(`/explore/ideas/${id}`),
     },
 
-    // ── Makerble Experts (CP-8999) ────────────────────────────────────────────
+    // ── Makerble Experts (CP-5839, CP-8999) ───────────────────────────────────
+    {
+      name: "makerble_list_experts",
+      description:
+        "Find a Makerble Expert who could help the user's organisation, as the Explore Experts page lists them. A " +
+        "Makerble Expert is a consultancy or freelancer the Makerble team has reviewed and listed in the Makerble " +
+        "ImpactStore to help organisations with impact measurement, evaluation, integrations and setting up " +
+        "Makerble. Use it when the user asks who could help them, e.g. 'an evaluator who knows the Youth " +
+        "Employability Toolkit' or 'someone to set up Makerble for us'. Filter by service (theory_of_change, " +
+        "choosing_measures, survey_design, setup_and_migration, integrations, independent_evaluation, interviews, " +
+        "analysis_and_reporting, staff_training), level (certified: Makerble Certified Implementer, whose people " +
+        "have completed Makerble's implementation training; expert: Makerble Expert), toolkit (Toolkit ids, e.g. " +
+        "from makerble_list_toolkits) and works ('remotely', or 'in_person_<region>' keys listed in the facets). " +
+        "Several options in one filter match any of them; different filters must all match. The default sort, " +
+        "match, puts first the Experts who know a Toolkit the user's organisation uses, then the most recently " +
+        "active; active and az are the others. Returns a page of Experts, each with id, name, level, headline, " +
+        "how_they_work, services, toolkits, matching_toolkit (a Toolkit they know that the user's organisation " +
+        "uses, or null), taking_introductions (false while Paused) and profile_url (the Expert profile page to " +
+        "share with the user), plus facets: each filter option with how many Experts it would return. Then call " +
+        "makerble_get_expert for one Expert's full profile. There are no ratings and no paid placement. The user " +
+        "requests an introduction in Makerble, from the Expert's card or profile.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Words in the Expert's name, headline or bio, e.g. 'evaluation'" },
+          service: {
+            type: "array",
+            items: {
+              type: "string",
+              enum: ["theory_of_change", "choosing_measures", "survey_design", "setup_and_migration", "integrations",
+                     "independent_evaluation", "interviews", "analysis_and_reporting", "staff_training"],
+            },
+          },
+          level: { type: "array", items: { type: "string", enum: ["certified", "expert"] } },
+          toolkit: { type: "array", items: { type: "string" }, description: "Toolkit ids the Expert knows, e.g. ['5']" },
+          works: { type: "array", items: { type: "string" }, description: "'remotely', or 'in_person_<region>' keys from the facets" },
+          chip: { type: "string", enum: ["Evaluation", "Makerble setup", "Theory of Change", "IT and integrations"], description: "One of the page's Popular chips" },
+          sort: { type: "string", enum: ["match", "active", "az"], description: "match (best match for the user's organisation, the default), active (most recently active) or az" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Experts per page (default 10, max 200)" },
+        },
+      },
+      handler: (p) => get("/experts", p),
+    },
+
     {
       name: "makerble_get_expert",
       description:
