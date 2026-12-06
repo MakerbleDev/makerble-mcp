@@ -625,7 +625,9 @@ export function buildTools(api) {
         "the Mailchimp list, and the Region and Industry its localised Financial Values use (region_factor_option_id and " +
         "industry_factor_option_id are the project's own, null when it uses its organisation's; region and industry are " +
         "the ones in effect, {id, name, source: 'project' or 'organisation'}, or null when neither is set and national " +
-        "amounts apply). Requires a Project Manager or Organisation Admin. Use it before " +
+        "amounts apply), and who can give Contacts each status (state_permissions: [{beneficiary_state_id, name, restricted, " +
+        "team_ids, project_ids}]; restricted false means Any colleague, true means only Organisation Admins, the leaders and " +
+        "members of those Teams and the Managers and Reporters of those workspaces). Requires a Project Manager or Organisation Admin. Use it before " +
         "makerble_update_project_settings to show the user the current values.",
       inputSchema: {
         type: "object",
@@ -644,7 +646,9 @@ export function buildTools(api) {
         "Case Forms, Event Formats and Surveys must be the Project's organisation's. Examples: switch on the " +
         "Waiting List and Enrolled statuses with beneficiary_state_ids; choose a bio form with contact_form_ids; " +
         "switch on Events with is_creation_of_events_required: true; set the Project's Region with region_factor_option_id " +
-        "(an id from makerble_list_regions_and_industries, or null to use the organisation's). Returns the Project Preferences.\n" +
+        "(an id from makerble_list_regions_and_industries, or null to use the organisation's); let only the intake team make " +
+        "Contacts Enrolled with state_permissions: [{beneficiary_state_id: <Enrolled's id>, restricted: true, team_ids: [<team id>]}] " +
+        "(Team ids from makerble_list_teams; Project ids from makerble_list_projects). Returns the Project Preferences.\n" +
         "Before changing anything, show the user the current values (makerble_get_project_settings) and what you will " +
         "change, and only go ahead when they agree.",
       inputSchema: {
@@ -680,6 +684,22 @@ export function buildTools(api) {
           industry_factor_option_id: {
             type: ["number", "null"],
             description: "The Project's own Industry for localised Financial Values, from makerble_list_regions_and_industries; null to use the organisation's.",
+          },
+          state_permissions: {
+            type: "array",
+            description: "Who can give Contacts each status (\"Who can give contacts the Enrolled status in this workspace?\"). Send only " +
+              "the statuses to change. restricted: false is Any colleague; restricted: true needs at least one team_ids or project_ids " +
+              "entry from this organisation. Organisation Admins can always give every status.",
+            items: {
+              type: "object",
+              properties: {
+                beneficiary_state_id: { type: "number", description: "The status (Beneficiary State), from beneficiary_states on makerble_get_project." },
+                restricted: { type: "boolean", description: "false for Any colleague, true for only the Teams and workspaces listed." },
+                team_ids: { type: "array", items: { type: "number" }, description: "Teams whose leaders and members can give the status." },
+                project_ids: { type: "array", items: { type: "number" }, description: "Workspaces (Projects) whose Managers and Reporters can give the status." },
+              },
+              required: ["beneficiary_state_id", "restricted"],
+            },
           },
         },
         required: ["id"],
