@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 433 Makerble MCP tool definitions.
+ * All 435 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -12008,6 +12008,54 @@ export function buildTools(api) {
         required: ["organisation_id", "paused"],
       },
       handler: ({ organisation_id, paused }) => patch(`/organisations/${organisation_id}/expert_listing`, { paused }),
+    },
+
+    {
+      name: "makerble_get_expert_listing_profile",
+      description:
+        "Read the words and choices behind the user's own organisation's public Makerble Expert profile, as Edit " +
+        "profile on Organisation Settings › Makerble Expert shows them: headline, bio, services (service keys), " +
+        "service_descriptions (a line in the Expert's own words for each service, keyed by service), toolkit_ids " +
+        "(Toolkits they know; names from makerble_list_toolkits), regions (places they work in person), " +
+        "works_remotely, website and typical_project_size. Use it before makerble_update_expert_listing_profile, so " +
+        "you change only what the user asked. To see the profile as others see it, use makerble_get_expert. Only an " +
+        "Organisation Admin of an organisation that is Listed or Paused can use it.",
+      inputSchema: {
+        type: "object",
+        properties: { organisation_id: { type: "number", description: "The Organisation (Charity) ID whose Makerble Expert listing this is" } },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id }) => get(`/organisations/${organisation_id}/expert_listing/profile`),
+    },
+
+    {
+      name: "makerble_update_expert_listing_profile",
+      description:
+        "Edit the user's own organisation's public Makerble Expert profile, as Edit profile on Organisation " +
+        "Settings › Makerble Expert does. Send only what should change; everything else is kept. Read the current " +
+        "values with makerble_get_expert_listing_profile first, and when changing services send the full list. At " +
+        "least one service is needed; a description (up to 140 characters) is kept only for a service in the list. " +
+        "Toolkits not listed in the ImpactStore are left out. Show the user the new wording and confirm before " +
+        "saving: it appears on their public profile and in Explore Experts. Returns the profile as saved, or errors " +
+        "saying what to fix. The listing's status can't be changed here (see makerble_set_expert_introductions_paused).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID whose Makerble Expert listing this is" },
+          headline: { type: "string", description: "One line about who they help, up to 120 characters" },
+          bio: { type: "string", description: "About the Expert, up to 600 characters" },
+          services: { type: "array", items: { type: "string", enum: ["theory_of_change", "choosing_measures", "survey_design", "setup_and_migration", "integrations",
+                       "independent_evaluation", "interviews", "analysis_and_reporting", "staff_training"] } },
+          service_descriptions: { type: "object", additionalProperties: { type: "string" }, description: "Service key => a line in their own words, e.g. { staff_training: 'Half-day sessions' }" },
+          toolkit_ids: { type: "array", items: { type: "number" }, description: "Toolkits they know (the full list)" },
+          regions: { type: "array", items: { type: "string" }, description: "Places they work in person, e.g. ['Bath', 'Bristol']" },
+          works_remotely: { type: "boolean" },
+          website: { type: "string", description: "Starting http:// or https://" },
+          typical_project_size: { type: "string", description: "e.g. '£5k to £20k'" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...body }) => patch(`/organisations/${organisation_id}/expert_listing/profile`, body),
     },
 
     // ── Explore Metrics (CP-8870) ─────────────────────────────────────────────
