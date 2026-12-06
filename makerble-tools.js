@@ -4381,7 +4381,8 @@ export function buildTools(api) {
         "Story on the Contact's timeline, which becomes the action's proof; completion_method is then " +
         "'manual'. completed_on is the date it happened (YYYY-MM-DD, today or earlier). When the Contact is " +
         "in more than one Project you can record stories in and the Checklist wasn't added through one of " +
-        "them, give project_id to say which Project the Story goes in. Requires edit access to the Contact. " +
+        "them, give project_id to say which Project the Story goes in. Needs edit access to the Contact, or " +
+        "the Project Editor or Project Reporter role on one of the Contact's Projects (Project Observers can't). " +
         "Send undo: true to take it back: only the colleague who marked it, or an Organisation Admin, can; " +
         "the Story stays on the timeline. Attaching an evidence file isn't possible here; use the API " +
         "directly (multipart) or the profile page for that. Returns {checklist_id, action_id, done, completion}." +
