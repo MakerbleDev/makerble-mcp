@@ -2287,13 +2287,17 @@ export function buildTools(api) {
       name: "makerble_list_saved_filters",
       description:
         "List the Saved Filters (FilterHistory) for Contacts (Beneficiaries), Events and Cases that you can see: your " +
-        "own, and the ones colleagues have shared. These are the filters on a project's Workflow > Saved filters tab. " +
+        "own, the ones colleagues have shared, and the ones shared with a team you belong to. A contacts filter that " +
+        "remembers a Custom Table (custom_list_view_id) is a saved view: opening it on Manage Contacts shows that table. " +
+        "custom_list_view_name is null when you can't see its table. visibility is only_me, colleagues or " +
+        "specific_teams (then team_ids lists the teams). These are the filters on a project's Workflow > Saved filters tab. " +
         "project_ids are the projects named in a filter's criteria; it can be added to a project's toolbar only for " +
         "one of those, and only when can_add_shortcut is true. To add one, call makerble_get_saved_filter for its " +
         "views and projects, then makerble_add_saved_filter_shortcut. " +
         "can_edit is true when you can change or delete it with makerble_save_filter or makerble_delete_saved_filter. " +
         "Returns { page, page_size, page_count, total_count, data: [{ id, name, type, organisation_id, shared, " +
-        "project_ids, can_add_shortcut, can_edit, who_can_edit, editor_ids, created_at, updated_at }] }, by name.",
+        "visibility, team_ids, custom_list_view_id, custom_list_view_name, project_ids, can_add_shortcut, can_edit, " +
+        "who_can_edit, editor_ids, created_at, updated_at }] }, by name.",
       inputSchema: {
         type: "object",
         properties: {
@@ -2360,7 +2364,12 @@ export function buildTools(api) {
         "date_created_from: \"01/01/2026 - 31/03/2026\", close_cases: false }. Copy the shape from an existing " +
         "filter's criteria (makerble_get_saved_filter); sending criteria replaces them all. Items later deleted are " +
         "ignored when the filter is applied. " +
-        "By default only you can use it (shared false) and only you can edit it. Everyone in editor_ids must be in the " +
+        "By default only you can use it (visibility only_me) and only you can edit it. visibility colleagues lets " +
+        "everyone in the organisation use it; specific_teams lets the teams in team_ids use it (Organisation Admins " +
+        "may pick any of the organisation's teams, everyone else only teams they belong to; find teams with " +
+        "makerble_list_teams). For a contacts filter, custom_list_view_id saves it as a saved view that opens in that " +
+        "Custom Table (makerble_list_custom_tables); it must be a table you can see, and null removes it. Colleagues " +
+        "who can't see the table get the default columns. Everyone in editor_ids must be in the " +
         "filter's organisation. Returns the Saved Filter as makerble_get_saved_filter does; if something is wrong, the " +
         "error lists every problem.",
       inputSchema: {
@@ -2371,7 +2380,17 @@ export function buildTools(api) {
           type: { type: "string", enum: ["contacts", "events", "cases"], description: "What it filters. Creating only." },
           organisation_id: { type: "number", description: "The organisation (charity) it belongs to. Creating only; needed if you are in several." },
           criteria: { type: "object", description: "The filter settings, in the shape the page's filters send them." },
-          shared: { type: "boolean", description: "true to let colleagues use it; false for only you." },
+          shared: { type: "boolean", description: "Older form of visibility: true is colleagues, false is only_me. visibility wins if both are sent." },
+          visibility: {
+            type: "string",
+            enum: ["only_me", "colleagues", "specific_teams"],
+            description: "Who can see and use it. specific_teams needs team_ids.",
+          },
+          team_ids: { type: "array", items: { type: "number" }, description: "The teams that can use it, when visibility is specific_teams. At least one." },
+          custom_list_view_id: {
+            type: ["number", "null"],
+            description: "Contacts filters only: the Custom Table (CustomListView) the saved view opens in. null for none.",
+          },
           who_can_edit: {
             type: "string",
             enum: ["individuals", "organisation_admins"],
