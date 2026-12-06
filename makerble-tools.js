@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 428 Makerble MCP tool definitions.
+ * All 429 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11826,7 +11826,7 @@ export function buildTools(api) {
       handler: ({ id }) => get(`/explore/ideas/${id}`),
     },
 
-    // ── Makerble Experts (CP-5839, CP-8999) ───────────────────────────────────
+    // ── Makerble Experts (CP-5839, CP-8999, CP-9000) ───────────────────────────────────
     {
       name: "makerble_list_experts",
       description:
@@ -11845,8 +11845,8 @@ export function buildTools(api) {
         "how_they_work, services, toolkits, matching_toolkit (a Toolkit they know that the user's organisation " +
         "uses, or null), taking_introductions (false while Paused) and profile_url (the Expert profile page to " +
         "share with the user), plus facets: each filter option with how many Experts it would return. Then call " +
-        "makerble_get_expert for one Expert's full profile. There are no ratings and no paid placement. The user " +
-        "requests an introduction in Makerble, from the Expert's card or profile.",
+        "makerble_get_expert for one Expert's full profile. There are no ratings and no paid placement. To ask " +
+        "one for an introduction, use makerble_request_expert_introduction.",
       inputSchema: {
         type: "object",
         properties: {
@@ -11894,6 +11894,58 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/experts/${encodeURIComponent(id)}`),
+    },
+
+    {
+      name: "makerble_request_expert_introduction",
+      description:
+        "Request an introduction to a Makerble Expert for the user's organisation, as Send Request does in the " +
+        "Request an Introduction panel on Explore Experts. A Makerble Expert is a consultancy or freelancer the " +
+        "Makerble team has reviewed and listed to help organisations with impact measurement, evaluation and " +
+        "setting up Makerble. Makerble emails the Expert with the user in copy and the Makerble team in blind " +
+        "copy, and the Expert then contacts the user directly. Only do this when the user has asked for an " +
+        "introduction: it sends a real email. Workflow: find the Expert with makerble_list_experts, check their " +
+        "services and that taking_introductions is true with makerble_get_expert, confirm with the user which " +
+        "service they need, what to tell the Expert, when they want to start and (optionally) their budget, then " +
+        "call this tool. service must be one of the Expert's own services. share_setup_summary (true by default " +
+        "in Makerble; ask the user) lets the Expert see a summary of the organisation's Makerble setup: the " +
+        "Toolkits it uses and how many projects, Surveys and colleagues it has, never contact records; the user " +
+        "can stop sharing it later. organisation_id is needed only when the user belongs to several organisations " +
+        "(e.g. from makerble_get_user); otherwise the one they last worked in is used. source and source_id say " +
+        "where the request came from, e.g. source 'idea' with the Idea's id from makerble_explore_ideas. Returns " +
+        "the saved request: id, expert_id, expert_name, organisation_id, service, service_name, message, " +
+        "timescale, budget, share_setup_summary, source, source_id, status ('new' until the Expert updates it) " +
+        "and created_at. Fails with an error when the Expert is Paused, the service isn't one they offer, or the " +
+        "user would be asking for an introduction to their own organisation.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          expert_id: { type: "string", description: "The Expert's id from makerble_list_experts, e.g. '12'" },
+          service: {
+            type: "string",
+            enum: ["theory_of_change", "choosing_measures", "survey_design", "setup_and_migration", "integrations",
+                   "independent_evaluation", "interviews", "analysis_and_reporting", "staff_training"],
+            description: "What the organisation needs help with: one of the Expert's services",
+          },
+          message: { type: "string", description: "What to tell the Expert about the work (2,000 characters at most)" },
+          timescale: {
+            type: "string",
+            enum: ["within_a_month", "in_1_to_3_months", "just_exploring"],
+            description: "When the organisation wants to start",
+          },
+          budget: {
+            type: "string",
+            enum: ["not_sure", "under_2000", "2000_to_10000", "over_10000"],
+            description: "Optional budget band in pounds: Not sure yet, Under £2,000, £2,000 to £10,000 or Over £10,000",
+          },
+          share_setup_summary: { type: "boolean", description: "Share a summary of the organisation's Makerble setup with the Expert (no contact records)" },
+          organisation_id: { type: "number", description: "The organisation the request is for, when the user belongs to several" },
+          source: { type: "string", enum: ["explore", "profile", "toolkit", "idea", "onboarding"], description: "Where the request came from (default explore)" },
+          source_id: { type: "number", description: "The Toolkit's or Idea's id when source is toolkit or idea" },
+        },
+        required: ["expert_id", "service", "message", "timescale"],
+      },
+      handler: ({ expert_id, ...body }) => post(`/experts/${encodeURIComponent(expert_id)}/introductions`, body),
     },
 
     // ── Explore Metrics (CP-8870) ─────────────────────────────────────────────
