@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 426 Makerble MCP tool definitions.
+ * All 428 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -5450,6 +5450,77 @@ export function buildTools(api) {
       handler: ({ id, project_id, album_id, timeframe, as_of }) =>
         get(album_id ? `/albums/${album_id}/filtered_metrics/${id}/results` : `/projects/${project_id}/filtered_metrics/${id}/results`,
             { timeframe, as_of }),
+    },
+
+    // ── Progress maps (CP-9368) ───────────────────────────────────────────────
+    {
+      name: "makerble_get_map_settings",
+      description:
+        "Get how a metric's progress map (My Apps > Maps) is coloured and grouped: colours ('default' or " +
+        "'custom'), the thresholds in use (ordered bands of {from, to, colour}; an area whose total falls in " +
+        "a band is filled with its colour), the aggregation level the map opens at (Wards, Districts, " +
+        "Counties, Regions, Countries or Continents; null means it opens at Wards, or at the shape type " +
+        "of the updates), the levels allowed, and the colour of the boundary lines. The settings belong " +
+        "to the metric and apply to its map wherever it is shown. Name the map as the Maps page does: a " +
+        "Project or Album (Bundle), and the metric: metric_type 'Indicator' (a Progress Tracker) or " +
+        "'Change' (an Engagement), which must have results on that Project's or Album's updates. " +
+        "Requires the right to see the Project's or Album's results.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number", description: "The Project the map is drawn from" },
+          album_id: { type: "number", description: "Or the Album (Bundle) the map is drawn from" },
+          metric_type: { type: "string", enum: ["Indicator", "Change"] },
+          metric_id: { type: "number" },
+        },
+        required: ["metric_type", "metric_id"],
+      },
+      handler: (p) => get("/maps/settings", p),
+    },
+
+    {
+      name: "makerble_set_map_thresholds",
+      description:
+        "Set a metric's progress map colours (My Apps > Maps > Metric Map Colours) and/or the aggregation " +
+        "level the map opens at. thresholds replaces the custom bands and switches the map to them: an " +
+        "ordered list of {from, to, colour} with whole numbers, each band starting one after the previous " +
+        "ends (no gaps or overlaps, e.g. 0-9, 10-99, 100-999), at most 20 bands, colours as hex (#ffa300). " +
+        "Each colour needs at least 3:1 contrast with the black boundary lines, so avoid dark colours; " +
+        "pale-to-strong ramps of one hue read best. colours: 'default' switches back to Makerble's default " +
+        "bands (the custom ones are kept). aggregation_level: Wards, Districts, Counties, Regions, " +
+        "Countries or Continents. Anything left out is unchanged. Typical workflow: call " +
+        "makerble_get_map_settings to see the current bands and the metric's totals scale, then set bands " +
+        "that spread the expected totals. The change applies to the metric's map everywhere in the " +
+        "organisation. Requires being an editor or reporter of the organisation or of the Project. " +
+        "Returns the saved settings, or errors explaining what to fix.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number", description: "The Project the map is drawn from" },
+          album_id: { type: "number", description: "Or the Album (Bundle) the map is drawn from" },
+          metric_type: { type: "string", enum: ["Indicator", "Change"] },
+          metric_id: { type: "number" },
+          colours: { type: "string", enum: ["default", "custom"] },
+          thresholds: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                from: { type: "number" },
+                to: { type: "number" },
+                colour: { type: "string", description: "Hex, e.g. #ffa300" },
+              },
+              required: ["from", "to", "colour"],
+            },
+          },
+          aggregation_level: {
+            type: "string",
+            enum: ["Wards", "Districts", "Counties", "Regions", "Countries", "Continents"],
+          },
+        },
+        required: ["metric_type", "metric_id"],
+      },
+      handler: (p) => put("/maps/settings", p),
     },
 
     // ── Metrics ────────────────────────────────────────────────────────────────
