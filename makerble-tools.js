@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 424 Makerble MCP tool definitions.
+ * All 425 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11622,6 +11622,32 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/explore/ideas/${id}`),
+    },
+
+    // ── Makerble Experts (CP-8999) ────────────────────────────────────────────
+    {
+      name: "makerble_get_expert",
+      description:
+        "Read a Makerble Expert's public profile. A Makerble Expert is a consultancy or freelancer the Makerble " +
+        "team has reviewed and listed in the Makerble ImpactStore to help organisations with impact measurement, " +
+        "evaluation and setting up Makerble. Use it when the user asks who could help them, or what a particular " +
+        "Expert offers, before suggesting they request an introduction in Makerble. Returns the Expert's " +
+        "organisation name, level ('Certified Implementer' when one of its people holds a current Makerble " +
+        "implementation certification, otherwise 'Makerble Expert'), headline, bio, how_they_work (remotely, in " +
+        "person in named places, or both), services with descriptions in the Expert's own words, certified_people " +
+        "(name and certified_until), their newest Ideas (Tips; read one with makerble_get_explore_idea), the " +
+        "Toolkits they know (read one with makerble_get_toolkit), website, typical_project_size, reviewed_on (when " +
+        "the Makerble team listed them), profile_url (the Expert profile page to share with the user) and " +
+        "taking_introductions (false while the Expert is Paused). Returns 404 for an Expert that is Removed, " +
+        "Declined or not yet listed.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "The Expert's id, e.g. '12', or the id with the organisation's name from a profile URL, e.g. '12-ellison-associates'" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/experts/${encodeURIComponent(id)}`),
     },
 
     // ── Explore Metrics (CP-8870) ─────────────────────────────────────────────
