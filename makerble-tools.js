@@ -1049,14 +1049,24 @@ export function buildTools(api) {
           owner: {
             type: "string",
             enum: ["User", "Charity"],
-            description: "User (default): only the creator sees it. Charity: shared with colleagues (organisation editors only).",
+            description: "User (default): only the creator sees it. Charity: shared with colleagues, as visibility says.",
           },
           visibility: {
             type: "string",
-            enum: ["charity_colleagues", "individual_list"],
-            description: "For a Charity table: every colleague, or only those in individual_list.",
+            enum: ["charity_colleagues", "individual_list", "specific_teams"],
+            description:
+              "For a Charity table: every colleague (organisation editors only; the default when owner is Charity), " +
+              "only the colleagues in individual_list, or only the Teams in team_ids. A Team table is seen by the " +
+              "teams' members and leaders, its creator and organisation editors.",
           },
           individual_list: { type: "array", items: { type: "number" }, description: "User ids who see an individual_list table." },
+          team_ids: {
+            type: "array",
+            items: { type: "number" },
+            description:
+              "Team ids (from makerble_list_teams) who see a specific_teams table; at least one. Organisation editors " +
+              "may choose any of the organisation's teams; anyone else only teams they lead or belong to.",
+          },
         },
         required: ["charity_id", "name"],
       },
@@ -1090,8 +1100,17 @@ export function buildTools(api) {
             },
           },
           owner: { type: "string", enum: ["User", "Charity"] },
-          visibility: { type: "string", enum: ["charity_colleagues", "individual_list"] },
+          visibility: {
+            type: "string",
+            enum: ["charity_colleagues", "individual_list", "specific_teams"],
+            description: "As in makerble_create_custom_table. charity_colleagues is for organisation editors only.",
+          },
           individual_list: { type: "array", items: { type: "number" } },
+          team_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "The Teams who see a specific_teams table (from makerble_list_teams); replaces the current ones.",
+          },
         },
         required: ["id"],
       },
