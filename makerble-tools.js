@@ -9996,16 +9996,103 @@ export function buildTools(api) {
         "values for a Metric, Activity tracker, Outcome or List; Contacts for a Contact Form; Cases for a Case " +
         "Form), contained_in (the Surveys, Contact Forms, Outcomes, Impact Frameworks, Metrics or Toolkits that " +
         "include it) and in_use, true if any of these is above zero. Don't change an item that is in_use unless " +
-        "the user created it for this task; make a new one instead. Counts only, no records.",
+        "the user created it for this task; make a new one instead. With project_id, also returns in_project " +
+        "{id, name, records_count, last_used_at}: how many of those records are in that one Project, e.g. the results " +
+        "a Metric has there before taking it off the Project with makerble_remove_project_metrics. Counts only, no records.",
       inputSchema: {
         type: "object",
         properties: {
           item_type: { type: "string", description: "The item's type, one of: survey (Survey, a Story Category), metric (Metric, an Indicator), activity_tracker (Activity or Attendance tracker, a Change), outcome, list (List of answer choices, a Ratio Set), unit, field (Field, a Custom Field), contact_form (Contact Form, a Beneficiary Category), case_form (Case Form, a Custom Field Category), impact_framework (Impact Framework, a Template), toolkit (Toolkit, a Collection), project_type, idea (Idea, a Tip)" },
           id: { type: "number" },
+          project_id: { type: "number", description: "Optional: also count the records in this one Project" },
         },
         required: ["item_type", "id"],
       },
-      handler: ({ item_type, id }) => get(`/library/${encodeURIComponent(item_type)}/${id}/usage`),
+      handler: ({ item_type, id, project_id }) =>
+        get(`/library/${encodeURIComponent(item_type)}/${id}/usage`, project_id ? { project_id } : null),
+    },
+
+    // ─── Tidying a Project's Impact Framework (CP-9372) ────────────────────────
+
+    {
+      name: "makerble_remove_project_metrics",
+      description:
+        "Take Metrics (Indicators) off a Project, the same as Remove Metric on the Project's Set Targets page. Use it to " +
+        "tidy a bloated Impact Framework: first call makerble_get_where_used with item_type 'metric' and project_id for " +
+        "each Metric, and only remove Metrics the user agrees to, telling them how many results (in_project.records_count) " +
+        "each has. Each Outcome on the Project that adds a removed Metric is narrowed to the Metrics it still adds, and an " +
+        "Outcome left with none is taken off the Project. Recorded results are kept, and putting a Metric back shows them " +
+        "again. Requires rights to edit the Project's metrics (not a Project Reporter). Returns {removed: [Metric names], " +
+        "outcomes_removed: [Outcome titles]}; 404 for a Project outside the user's organisations or a Metric not on it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number" },
+          indicator_ids: { type: "array", items: { type: "number" }, description: "The Metrics (Indicators) to take off the Project" },
+        },
+        required: ["project_id", "indicator_ids"],
+      },
+      handler: ({ project_id, indicator_ids }) => post(`/projects/${project_id}/remove_indicators`, { indicator_ids }),
+    },
+
+    {
+      name: "makerble_split_outcome",
+      description:
+        "Split an oversized or catch-all Outcome on one Project into 2 to 10 smaller Outcomes, the way Edit Project " +
+        "Metrics swaps one Outcome for others. The new Outcomes are made in the organisation's library and linked to the " +
+        "same Metrics (Indicators), not copies, so the Project's past results and targets keep counting. Every Metric the " +
+        "Outcome adds on the Project must go in exactly one part; get them with makerble_get_project_targets or " +
+        "makerble_list_outcome_indicators. The big Outcome itself is left unchanged in the library and on other Projects. " +
+        "Each part's title must be new to the organisation; stage is an outcome stage (default: the big Outcome's). " +
+        "Requires rights to edit the Project's metrics. Returns 201 {data: [{id, title}]} for the new Outcomes; 422 with " +
+        "{error} saying what to fix.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number" },
+          outcome_id: { type: "number", description: "The Outcome to split, on the Project" },
+          parts: {
+            type: "array",
+            description: "The new Outcomes",
+            items: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                description: { type: "string" },
+                stage: { type: "string", enum: ["Short-term outcomes", "Medium-term outcomes", "Long-term outcomes"] },
+                indicator_ids: { type: "array", items: { type: "number" } },
+              },
+              required: ["title", "indicator_ids"],
+            },
+          },
+        },
+        required: ["project_id", "outcome_id", "parts"],
+      },
+      handler: ({ project_id, ...body }) => post(`/projects/${project_id}/split_outcome`, body),
+    },
+
+    {
+      name: "makerble_move_framework_entry",
+      description:
+        "Move an Outcome or an Activity tracker (Change) to another stage of a Project's Impact Framework (project_id) " +
+        "or of an Impact Framework (Template, framework_id), as dragging it on Edit Theory of Change does. An Outcome goes " +
+        "in Short-term, Medium-term or Long-term outcomes; an Activity tracker in Activity outputs or Participation " +
+        "outputs. Results don't change. Before moving it in an Impact Framework, check makerble_get_where_used: one in use " +
+        "by Projects is shared, so ask the user first. Requires rights to edit the framework. Returns {moved, before, after} " +
+        "(the old and new stage names).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number", description: "The Project whose own Impact Framework to change" },
+          framework_id: { type: "number", description: "Or the Impact Framework (Template) to change" },
+          outcome_id: { type: "number" },
+          activity_tracker_id: { type: "number", description: "An Activity tracker (Change) instead of an Outcome" },
+          stage: { type: "string", enum: ["Activity outputs", "Participation outputs", "Short-term outcomes", "Medium-term outcomes", "Long-term outcomes"] },
+        },
+        required: ["stage"],
+      },
+      handler: ({ project_id, framework_id, ...body }) =>
+        post(framework_id ? `/impact_frameworks/${framework_id}/move_entry` : `/projects/${project_id}/move_entry`, body),
     },
 
     // ── Create library building blocks (CP-8888) ──────────────────────────────
