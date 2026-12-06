@@ -10342,15 +10342,32 @@ export function buildTools(api) {
         "can also have indicator_ids, existing Metrics: for a reused Outcome, the framework takes only those of " +
         "its Metrics (plus its new_metrics) instead of all of them, so projects using it aren't filled with " +
         "Metrics they don't need; for a new Outcome, those Metrics are linked to it as they are, not copied. " +
-        "Each must be a Metric you can see, and for a reused Outcome one of its own (404 otherwise). At most 50 " +
-        "entries and new Metrics together. Nothing is created unless everything is: an invalid entry creates " +
+        "Each must be a Metric you can see, and for a reused Outcome one of its own (404 otherwise). " +
+        "An entry can instead be a KPI tracker, in any of the five stages: cohort_tracker_id or new_cohort_tracker " +
+        "{name, description, criteria (Contact Filters, as makerble_create_cohort_tracker takes them), membership, " +
+        "result_type number or percentage, denominator members, enough_data or filtered} for a Cohort Tracker " +
+        "(counts contacts who meet criteria, e.g. 'Children attending 80% or more'); workflow_tracker_id or " +
+        "new_workflow_tracker {name, description, source, count_mode, settings, conditions, contact_criteria} for a " +
+        "Workflow Tracker (counts referrals, signposting, cases or time spent); or formula_tracker_id or " +
+        "new_formula_tracker {name, description, expression, display_format number or percentage, decimal_places, " +
+        "unit_label} for a Formula Tracker (sums, differences, percentages and rates of other trackers). A reused " +
+        "tracker must be the organisation's own (404 otherwise). A new Formula Tracker's expression is a list of " +
+        "tokens, as makerble_create_formula_tracker takes them; a token can also be {kind: 'tracker', entry: 2} to " +
+        "use another entry of this draft, so 'Total referrals = external + internal' or a percentage of two new " +
+        "trackers is made in one call. A formula that uses itself, directly or through other entries, is refused. " +
+        "To add filtered versions (a standard metric for a subgroup, counting records rather than contacts, e.g. " +
+        "'Session attendances by girls under 16'), give project_id and filtered_versions: the framework is added to " +
+        "that project, then each filtered version {entry (an Activity tracker entry, or with new_metric the nth new " +
+        "Metric of an Outcome entry) or parent_type Change or Indicator and parent_id, display_name, " +
+        "response_criteria, contact_criteria, column} is made there. At most 50 entries, new Metrics and filtered " +
+        "versions together. Nothing is created unless everything is: an invalid entry creates " +
         "nothing and the error names it ('Entry 2: ...'). If a new tracker, Outcome, Metric or List has the " +
         "same or a near-identical name to one in the organisation or the public library, nothing is created " +
         "and you get a 409 error listing the duplicates with the entry number each belongs to: reuse them, or " +
         "call again with force: true only if none fits. It stays private to the organisation unless you are " +
         "Makerble staff and send approved: true. Returns data: the framework as makerble_get_library_item " +
-        "shows it (id, type 'impact_framework', name, owner, stages with their Activity trackers and " +
-        "Outcomes) and approved.",
+        "shows it (id, type 'impact_framework', name, owner, stages with their Activity trackers, " +
+        "Outcomes and other trackers) and approved.",
       inputSchema: {
         type: "object",
         properties: {
@@ -10362,7 +10379,8 @@ export function buildTools(api) {
           department: { type: "string", description: "Optional cause area (Department) name" },
           entries: {
             type: "array",
-            description: "In order. Each has a stage and exactly one of activity_tracker_id, new_activity_tracker, outcome_id or new_outcome",
+            description: "In order. Each has a stage and exactly one of activity_tracker_id, new_activity_tracker, outcome_id, new_outcome, " +
+              "cohort_tracker_id, new_cohort_tracker, workflow_tracker_id, new_workflow_tracker, formula_tracker_id or new_formula_tracker",
             items: {
               type: "object",
               properties: {
@@ -10412,8 +10430,75 @@ export function buildTools(api) {
                   items: { type: "number" },
                   description: "Outcome entries only: existing Metrics (Indicators). For outcome_id, only these of its Metrics are taken; for new_outcome, they are linked to it",
                 },
+                cohort_tracker_id: { type: "number", description: "Reuse this Cohort Tracker of the organisation" },
+                new_cohort_tracker: {
+                  type: "object",
+                  description: "A new Cohort Tracker: counts the contacts who meet criteria",
+                  properties: {
+                    name: { type: "string", description: "e.g. 'Children attending 80% or more'" },
+                    description: { type: "string" },
+                    criteria: { type: "object", description: "Contact Filters criteria, as makerble_create_cohort_tracker takes them" },
+                    membership: { type: "string", description: "Which members of the project or album count, as makerble_create_cohort_tracker takes it" },
+                    result_type: { type: "string", enum: ["number", "percentage"] },
+                    denominator: { type: "string", enum: ["members", "enough_data", "filtered"], description: "Percentage only: what it is out of. Prefer enough_data (Contacts with enough data) when measuring improvement or attendance" },
+                    denominator_criteria: { type: "object", description: "denominator filtered only: Contact Filters criteria for the contacts it is out of" },
+                  },
+                  required: ["name"],
+                },
+                workflow_tracker_id: { type: "number", description: "Reuse this Workflow Tracker of the organisation" },
+                new_workflow_tracker: {
+                  type: "object",
+                  description: "A new Workflow Tracker: counts records such as referrals, signposting, cases or time spent",
+                  properties: {
+                    name: { type: "string", description: "e.g. 'Referrals completed'" },
+                    description: { type: "string" },
+                    source: { type: "string", description: "What it counts, as makerble_create_workflow_tracker takes it, e.g. 'signpostings' or 'internal_referrals'" },
+                    count_mode: { type: "string", enum: ["items", "contacts"] },
+                    settings: { type: "object", description: "The source's settings, as makerble_create_workflow_tracker takes them" },
+                    conditions: { type: "array", items: { type: "object" }, description: "Several sources, each {source, count_mode, settings}, instead of source" },
+                    contact_criteria: { type: "object", description: "Only count contacts who meet these Contact Filters criteria" },
+                  },
+                  required: ["name"],
+                },
+                formula_tracker_id: { type: "number", description: "Reuse this Formula Tracker of the organisation" },
+                new_formula_tracker: {
+                  type: "object",
+                  description: "A new Formula Tracker: worked out from other trackers with + - * / and numbers",
+                  properties: {
+                    name: { type: "string", description: "e.g. 'Total referrals'" },
+                    description: { type: "string" },
+                    expression: {
+                      type: "array",
+                      description: "Tokens in order: {kind: 'tracker', type, id} for one of the organisation's trackers, {kind: 'tracker', entry} for another entry of this draft by its number, {kind: 'operator', value: '+', '-', '*' or '/'}, {kind: 'number', value}, {kind: 'open'} and {kind: 'close'}",
+                      items: { type: "object" },
+                    },
+                    display_format: { type: "string", enum: ["number", "percentage"] },
+                    decimal_places: { type: "number", description: "0 to 3" },
+                    unit_label: { type: "string", description: "e.g. 'h per child'" },
+                  },
+                  required: ["name", "expression"],
+                },
               },
               required: ["stage"],
+            },
+          },
+          project_id: { type: "number", description: "With filtered_versions: the organisation's project to add the framework and its filtered versions to" },
+          filtered_versions: {
+            type: "array",
+            description: "Filtered versions to make on project_id once the framework is added to it: a metric for a subgroup, counting records, e.g. 'Session attendances by girls under 16'",
+            items: {
+              type: "object",
+              properties: {
+                entry: { type: "number", description: "The entry number of an Activity tracker in this draft, or with new_metric of an Outcome entry" },
+                new_metric: { type: "number", description: "With entry: the nth (from 1) of that Outcome entry's new_metrics" },
+                parent_type: { type: "string", enum: ["Change", "Indicator"], description: "Instead of entry: an existing metric that will be on the project" },
+                parent_id: { type: "number" },
+                display_name: { type: "string", description: "e.g. 'Session attendances — girls under 16'" },
+                response_criteria: { type: "object", description: "Filter responses by, as makerble_create_filtered_metric takes it" },
+                contact_criteria: { type: "object", description: "Contact Filters criteria for the contacts whose records count" },
+                column: { type: "string", enum: ["activities", "engagement", "potential", "behaviour", "growth"], description: "Optional column for an Activity tracker's filtered version" },
+              },
+              required: ["display_name"],
             },
           },
           approved: { type: "boolean", description: "Makerble staff only: share it in the public library and approve its new items" },
