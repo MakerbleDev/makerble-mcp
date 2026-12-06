@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 381 Makerble MCP tool definitions.
+ * All 428 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -259,7 +259,9 @@ export function buildTools(api) {
       name: "makerble_get_organisation",
       description:
         "Get a single Organisation (Charity) by ID. Organisations own Projects. Returns {id, name, " +
-        "default_project_story_privacy (the Story Privacy Level each new project starts with), created_at, updated_at}.",
+        "default_project_story_privacy (the Story Privacy Level each new project starts with), participant_pass_sign_in_enabled, " +
+        "region and industry ({id, name} or null: the Region and Industry its localised Financial Values use, unless a " +
+        "project sets its own), created_at, updated_at}.",
       inputSchema: {
         type: "object",
         properties: { id: { type: "number" } },
@@ -281,8 +283,13 @@ export function buildTools(api) {
         "Only an Organisation Admin (Charity Editor) can do this; anyone else gets forbidden. " +
         "Also participant_pass_sign_in_enabled ('Enable contacts to sign in using a participant pass'): when false, " +
         "a Contact's profile hides the Participating As tab unless the Contact is already linked to a user. " +
+        "Also the Organisation's Region and Industry (region_factor_option_id, industry_factor_option_id), as on Edit " +
+        "organisation profile: localised Financial Values, such as the TOM System's local employment and local spend " +
+        "Measures, are worked out from them for every project that doesn't set its own. Get the ids from " +
+        "makerble_list_regions_and_industries; null clears one, so the national amount applies. Contribution figures " +
+        "update in the background a few minutes later. " +
         "Send only the settings to change. " +
-        "Returns the Organisation {id, name, default_project_story_privacy, participant_pass_sign_in_enabled, created_at, updated_at}.",
+        "Returns the Organisation, as makerble_get_organisation does.",
       inputSchema: {
         type: "object",
         properties: {
@@ -296,10 +303,112 @@ export function buildTools(api) {
             type: "boolean",
             description: "Enable contacts to sign in using a participant pass.",
           },
+          region_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Organisation's Region, from makerble_list_regions_and_industries (dimension region). null clears it.",
+          },
+          industry_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Organisation's Industry, from makerble_list_regions_and_industries (dimension industry). null clears it.",
+          },
         },
         required: ["id"],
       },
       handler: ({ id, ...body }) => patch(`/charities/${id}`, body),
+    },
+
+    {
+      name: "makerble_list_regions_and_industries",
+      description:
+        "List the Regions and Industries (Factor Options) an Organisation or Project can choose, each with the factors " +
+        "it holds. Makerble publishes these tables (e.g. the TOM System 2024 \"Location\" and \"Industry\" sheets): a " +
+        "Region holds median_wage, regional_gva and national_gva; an Industry holds gva_multiplier. A localised Financial " +
+        "Value's formula names them as dimension.key, e.g. region.median_wage, and each project values it with its own " +
+        "Region and Industry, falling back to its organisation's.\n" +
+        "Use it to find the id to pass as region_factor_option_id or industry_factor_option_id to makerble_update_project_settings " +
+        "or makerble_update_organisation, or to explain how a localised Financial Value is worked out.\n" +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, name, dimension ('region' or 'industry'), " +
+        "dimension_name, edition, year, position, factors: [{ key, name, value }], updated_at }] }, in the order the " +
+        "tables list them. There are about 12 Regions and 104 Industries, so filter by dimension and page with per_page.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          dimension: { type: "string", enum: ["region", "industry"], description: "Only Regions or only Industries" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+          last_synced_datetime: { type: "string", description: "Only those changed since this time (ISO 8601)" },
+        },
+      },
+      handler: (params) => get("/factor_options", params),
+    },
+
+    {
+      name: "makerble_get_supplementary_details",
+      description:
+        "Get an Organisation's (Charity's) Supplementary Details: the details about the organisation and the person who " +
+        "represents it that Twilio, Makerble's SMS partner, needs before the Organisation can send SMS messages " +
+        "(the Supplementary details page). Returns {organisation_id, country, country_iso_code, " +
+        "registration_identifier_automatic, verification_status (not_started, pending_review, in_review, twilio_rejected, " +
+        "twilio_approved), editable, missing_fields, and every field: website_url, business_type, business_industry, " +
+        "business_registration_identifier, other_registration_identifier, business_registration_number, " +
+        "business_regions_of_operation, address_friendly_name, street, street_secondary, city, region, postal_code, " +
+        "representative_first_name, representative_last_name, representative_business_title, representative_job_position, " +
+        "representative_other_job_position, representative_email, representative_phone_number}. " +
+        "Use missing_fields to see what Twilio still needs, then makerble_update_supplementary_details. " +
+        "Only an Organisation Admin (Charity Editor); anyone else gets forbidden.",
+      inputSchema: {
+        type: "object",
+        properties: { organisation_id: { type: "number", description: "The Organisation (Charity) ID" } },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id }) => get(`/organisations/${organisation_id}/supplementary_details`),
+    },
+
+    {
+      name: "makerble_update_supplementary_details",
+      description:
+        "Fill in or change an Organisation's (Charity's) Supplementary Details for Twilio, as on the Supplementary details " +
+        "page. Send only the fields to change; they can be saved part-filled. Refused while Twilio is checking them or once " +
+        "it has approved them (editable false). Fixed lists use Twilio's values: business_type is one of Sole Proprietorship, " +
+        "Partnership, Limited Liability Corporation, Co-operative, Non-profit Corporation, Corporation; business_industry e.g. " +
+        "NOT_FOR_PROFIT, EDUCATION, HEALTHCARE; business_registration_identifier is EIN, CBN, CN, ACN, CIN, VAT, VATRN, RN or " +
+        "Other (ignored when registration_identifier_automatic is true, as the country decides it); " +
+        "business_regions_of_operation is AFRICA, ASIA, EUROPE, LATIN_AMERICA, USA_AND_CANADA or AUSTRALIA; " +
+        "representative_job_position is Director, GM, VP, CEO, CFO, General Counsel or Other. website_url is a web address, e.g. " +
+        "www.example.org (https:// is added when left out); representative_phone_number is international, e.g. +447700900123. Send country_id only when " +
+        "the Organisation has no country. Typical flow: makerble_get_supplementary_details, then send the missing_fields. " +
+        "Once nothing is missing, saving sends the details to Twilio to check; verification_status then moves on from " +
+        "not_started and the details can't be changed while Twilio checks them. " +
+        "Only an Organisation Admin (Charity Editor).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID" },
+          country_id: { type: "number", description: "Sets the Organisation's country when it has none" },
+          website_url: { type: "string" },
+          business_type: { type: "string" },
+          business_industry: { type: "string" },
+          business_registration_identifier: { type: "string" },
+          other_registration_identifier: { type: "string", description: "Name of the registration type, when it is Other" },
+          business_registration_number: { type: "string" },
+          business_regions_of_operation: { type: "string" },
+          address_friendly_name: { type: "string", description: "e.g. Headquarters" },
+          street: { type: "string" },
+          street_secondary: { type: "string" },
+          city: { type: "string" },
+          region: { type: "string", description: "State, province or region" },
+          postal_code: { type: "string" },
+          representative_first_name: { type: "string" },
+          representative_last_name: { type: "string" },
+          representative_business_title: { type: "string", description: "Job title" },
+          representative_job_position: { type: "string" },
+          representative_other_job_position: { type: "string", description: "The job position, when it is Other" },
+          representative_email: { type: "string" },
+          representative_phone_number: { type: "string" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...body }) => patch(`/organisations/${organisation_id}/supplementary_details`, body),
     },
 
     // ── Projects ──────────────────────────────────────────────────────────────
@@ -513,7 +622,12 @@ export function buildTools(api) {
         "baseline Surveys, editorial control (which bio forms each role may edit), Events (is_creation_of_events_required, " +
         "event_creator_ids, event_category_ids for Event Formats, display_register_for_event_series), Cases (is_creation_of_new_cases_enabled, " +
         "case_creator_ids, custom_field_category_id for the Case Form), Timesheets, the default privacy of new Stories, " +
-        "and the Mailchimp list. Requires a Project Manager or Organisation Admin. Use it before " +
+        "the Mailchimp list, and the Region and Industry its localised Financial Values use (region_factor_option_id and " +
+        "industry_factor_option_id are the project's own, null when it uses its organisation's; region and industry are " +
+        "the ones in effect, {id, name, source: 'project' or 'organisation'}, or null when neither is set and national " +
+        "amounts apply), and who can give Contacts each status (state_permissions: [{beneficiary_state_id, name, restricted, " +
+        "team_ids, project_ids}]; restricted false means Any colleague, true means only Organisation Admins, the leaders and " +
+        "members of those Teams and the Managers and Reporters of those workspaces). Requires a Project Manager or Organisation Admin. Use it before " +
         "makerble_update_project_settings to show the user the current values.",
       inputSchema: {
         type: "object",
@@ -531,7 +645,10 @@ export function buildTools(api) {
         "names makerble_get_project_settings returns; a list you send replaces that list ([] empties it). Forms, " +
         "Case Forms, Event Formats and Surveys must be the Project's organisation's. Examples: switch on the " +
         "Waiting List and Enrolled statuses with beneficiary_state_ids; choose a bio form with contact_form_ids; " +
-        "switch on Events with is_creation_of_events_required: true. Returns the Project Preferences.\n" +
+        "switch on Events with is_creation_of_events_required: true; set the Project's Region with region_factor_option_id " +
+        "(an id from makerble_list_regions_and_industries, or null to use the organisation's); let only the intake team make " +
+        "Contacts Enrolled with state_permissions: [{beneficiary_state_id: <Enrolled's id>, restricted: true, team_ids: [<team id>]}] " +
+        "(Team ids from makerble_list_teams; Project ids from makerble_list_projects). Returns the Project Preferences.\n" +
         "Before changing anything, show the user the current values (makerble_get_project_settings) and what you will " +
         "change, and only go ahead when they agree.",
       inputSchema: {
@@ -560,6 +677,30 @@ export function buildTools(api) {
           },
           individual_list: { type: "array", items: { type: "number" } },
           default_results_template_id: { type: ["number", "null"], description: "The Impact Framework the Results Canvas shows by default; null for All metrics." },
+          region_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Project's own Region for localised Financial Values, from makerble_list_regions_and_industries; null to use the organisation's.",
+          },
+          industry_factor_option_id: {
+            type: ["number", "null"],
+            description: "The Project's own Industry for localised Financial Values, from makerble_list_regions_and_industries; null to use the organisation's.",
+          },
+          state_permissions: {
+            type: "array",
+            description: "Who can give Contacts each status (\"Who can give contacts the Enrolled status in this workspace?\"). Send only " +
+              "the statuses to change. restricted: false is Any colleague; restricted: true needs at least one team_ids or project_ids " +
+              "entry from this organisation. Organisation Admins can always give every status.",
+            items: {
+              type: "object",
+              properties: {
+                beneficiary_state_id: { type: "number", description: "The status (Beneficiary State), from beneficiary_states on makerble_get_project." },
+                restricted: { type: "boolean", description: "false for Any colleague, true for only the Teams and workspaces listed." },
+                team_ids: { type: "array", items: { type: "number" }, description: "Teams whose leaders and members can give the status." },
+                project_ids: { type: "array", items: { type: "number" }, description: "Workspaces (Projects) whose Managers and Reporters can give the status." },
+              },
+              required: ["beneficiary_state_id", "restricted"],
+            },
+          },
         },
         required: ["id"],
         additionalProperties: true,
@@ -829,6 +970,171 @@ export function buildTools(api) {
         }
         return post(`/toolkits/${id}/items`, { item_type, item_id });
       },
+    },
+
+    {
+      name: "makerble_list_custom_tables",
+      description:
+        "List the Custom Tables (CustomListView in the API: a saved column layout for the Contacts list on " +
+        "Manage Contacts) the user can see: their own, and their organisations' tables shared with them. Returns " +
+        "each table's id, name, charity_id, owner (User = only its creator sees it; Charity = shared with " +
+        "colleagues), visibility, can_edit and its columns. Use makerble_get_custom_table for a table's values. " +
+        "Paginated; use last_synced_datetime for incremental sync.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "Only this organisation's tables." },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, max 200." },
+          last_synced_datetime: { type: "string", description: "Only tables changed after this ISO 8601 time." },
+        },
+      },
+      handler: (p) => get("/custom_tables", p),
+    },
+
+    {
+      name: "makerble_get_custom_table",
+      description:
+        "Read a Custom Table (a saved column layout for the Contacts list): its definition, and one page of its " +
+        "rows as Manage Contacts shows them — a row per Contact (Beneficiary) the user may see, ordered by Contact " +
+        "id, with one value per heading in headers. Use it as evidence for a report or to answer questions about " +
+        "Contacts' attendance, survey answers or progress. Narrow the Contacts with project_ids or album_ids. " +
+        "Returns { table, rows: { page, page_size, page_count, total_count, headers, data } }; each data row has " +
+        "contact_id, contact_name and values. Fields hidden from the user read as restricted. A table the user " +
+        "can't see returns not found.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Custom Table's id (from makerble_list_custom_tables)." },
+          project_ids: { type: "array", items: { type: "number" }, description: "Only Contacts in any of these Projects." },
+          album_ids: { type: "array", items: { type: "number" }, description: "Only Contacts in the Projects of these Albums." },
+          page: { type: "number", description: "Page of Contacts, default 1." },
+          per_page: { type: "number", description: "Contacts per page, default 10, max 200." },
+        },
+        required: ["id"],
+      },
+      handler: async ({ id, ...params }) => {
+        const [table, rows] = await Promise.all([get(`/custom_tables/${id}`), get(`/custom_tables/${id}/rows`, params)]);
+        return { table, rows };
+      },
+    },
+
+    {
+      name: "makerble_list_custom_table_columns",
+      description:
+        "List every column a Custom Table (a saved column layout for the Contacts list) can have in an " +
+        "organisation, grouped as the Create a table form groups them: basic Contact fields (name, date of birth, " +
+        "date joined…), Bio Form questions, Survey Questions and Progress Trackers (first and most recent answers " +
+        "and totals; trackers are Indicators in the API), other information about a Contact (stories, cases, " +
+        "projects), survey questions with a column per named wave, and relationships. Fields hidden from the user " +
+        "are left out. Call this before makerble_create_custom_table or makerble_update_custom_table and copy each " +
+        "chosen column unchanged into columns; only display_name (the heading) may be edited.",
+      inputSchema: {
+        type: "object",
+        properties: { charity_id: { type: "number", description: "The organisation's id." } },
+        required: ["charity_id"],
+      },
+      handler: (p) => get("/custom_tables/available_columns", p),
+    },
+
+    {
+      name: "makerble_create_custom_table",
+      description:
+        "Create a Custom Table (a saved column layout for the Contacts list on Manage Contacts), as Manage " +
+        "Contacts › Custom tables › Create a table does. It shows on Manage Contacts straight away. Returns the table.\n" +
+        "Workflow: (1) makerble_list_custom_tables to check the organisation doesn't already have one like it; " +
+        "(2) makerble_list_custom_table_columns for the organisation; (3) pick the columns the user asked for, in the " +
+        "order they want, copying each column object unchanged (you may change display_name); (4) call this tool; " +
+        "(5) optionally makerble_get_custom_table to show the first rows. A column the organisation doesn't offer, or " +
+        "one hidden from the user, is refused with an error naming it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation the table belongs to." },
+          name: { type: "string", description: "The table's title." },
+          columns: {
+            type: "array",
+            description: "Columns from makerble_list_custom_table_columns, in display order.",
+            items: {
+              type: "object",
+              properties: {
+                class_name: { type: "string" },
+                field_name: { type: "string" },
+                field_id: { type: "string" },
+                display_name: { type: "string", description: "The column heading." },
+              },
+              required: ["class_name", "field_name"],
+            },
+          },
+          owner: {
+            type: "string",
+            enum: ["User", "Charity"],
+            description: "User (default): only the creator sees it. Charity: shared with colleagues, as visibility says.",
+          },
+          visibility: {
+            type: "string",
+            enum: ["charity_colleagues", "individual_list", "specific_teams"],
+            description:
+              "For a Charity table: every colleague (organisation editors only; the default when owner is Charity), " +
+              "only the colleagues in individual_list, or only the Teams in team_ids. A Team table is seen by the " +
+              "teams' members and leaders, its creator and organisation editors.",
+          },
+          individual_list: { type: "array", items: { type: "number" }, description: "User ids who see an individual_list table." },
+          team_ids: {
+            type: "array",
+            items: { type: "number" },
+            description:
+              "Team ids (from makerble_list_teams) who see a specific_teams table; at least one. Organisation editors " +
+              "may choose any of the organisation's teams; anyone else only teams they lead or belong to.",
+          },
+        },
+        required: ["charity_id", "name"],
+      },
+      handler: (p) => post("/custom_tables", { custom_table: p }),
+    },
+
+    {
+      name: "makerble_update_custom_table",
+      description:
+        "Change a Custom Table (a saved column layout for the Contacts list): its name, columns, owner or who sees " +
+        "it. Only what you send changes; columns replaces all the columns, so send the full list (start from the " +
+        "table's current columns from makerble_get_custom_table and add or remove). New columns come from " +
+        "makerble_list_custom_table_columns. Only the table's creator, or an organisation editor for a shared table, " +
+        "may change it (can_edit in makerble_list_custom_tables). Returns the table.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Custom Table's id." },
+          name: { type: "string" },
+          columns: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                class_name: { type: "string" },
+                field_name: { type: "string" },
+                field_id: { type: "string" },
+                display_name: { type: "string" },
+              },
+              required: ["class_name", "field_name"],
+            },
+          },
+          owner: { type: "string", enum: ["User", "Charity"] },
+          visibility: {
+            type: "string",
+            enum: ["charity_colleagues", "individual_list", "specific_teams"],
+            description: "As in makerble_create_custom_table. charity_colleagues is for organisation editors only.",
+          },
+          individual_list: { type: "array", items: { type: "number" } },
+          team_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "The Teams who see a specific_teams table (from makerble_list_teams); replaces the current ones.",
+          },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...attributes }) => patch(`/custom_tables/${id}`, { custom_table: attributes }),
     },
 
     {
@@ -1466,6 +1772,8 @@ export function buildTools(api) {
         "Enrolled or Waiting List). This is the same as 'Assign Contacts to projects' on the Contacts page in " +
         "Makerble: each Contact added gets an entry on their activity timeline and the Project's team is notified. " +
         "It does not create Contacts: use makerble_create_contact for a new person. " +
+        "A Project's preferences can restrict a status to chosen Teams and workspaces (state_permissions in " +
+        "makerble_get_project_settings); if the user may not give the status, nothing is added and a 403 explains why. " +
         "\nWhen to use: before makerble_create_survey_links with beneficiary_ids, when the Contacts aren't in the " +
         "Survey Campaign's Project yet (that call fails with 'not in the project' otherwise). Contacts created from " +
         "an email address by makerble_create_survey_links join the organisation but not the Project. " +
@@ -1507,6 +1815,9 @@ export function buildTools(api) {
         "'Move through projects' for the Contacts selected on the Manage Contacts page in Makerble. Each change is " +
         "made as if the Contact were moved one at a time from their profile: it appears in their History and the " +
         "Project's team is notified. " +
+        "A Project's preferences can restrict a status to chosen Teams and workspaces (state_permissions in " +
+        "makerble_get_project_settings). If the user may not give a chosen status, or may give no status in a Project " +
+        "they would remove Contacts from, the whole move is refused with a 403 and nobody is moved. " +
         "\nChoose the Contacts in one of two ways: beneficiary_ids (at most 500), or everyone matching filter_data " +
         "(the Manage Contacts filters, e.g. { project_ids: ['572'], beneficiary_state_ids: ['1'] }) minus " +
         "excluded_ids; project_id is a shortcut for 'Contacts in this Project'. With neither, every Contact you can " +
@@ -1854,6 +2165,59 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_search_stories",
+      description:
+        "Search the text of Stories (case notes, survey responses and other records) and their written answers to " +
+        "Survey questions, and get back a short snippet of each match. Use it to find a quote or an example as evidence, " +
+        "e.g. for a funder report, instead of reading Stories one by one. Search by query (keywords or a phrase; it matches " +
+        "word forms, so \"confident\" also finds \"confidence\"), by label_ids (Labels, also called Story Labels, are the " +
+        "organisation's own coding of what a Story shows, e.g. \"Found work\"; they find Stories that don't use your " +
+        "keyword), or by outcome_id (Stories carrying any Label linked to that Outcome). Give at least one of the three; " +
+        "combine them to narrow. Optionally limit to projects, a date range or one Survey (story_category_id). " +
+        "With a query, results are ordered by relevance; without one, newest first. Contacts' names in snippets are " +
+        "replaced with \"[name]\". " +
+        "Workflow: (1) makerble_list_story_label_counts to see which Labels are used in the projects and dates you care " +
+        "about; (2) this tool with those label_ids, adding a query to narrow; (3) makerble_get_story for the full Story. " +
+        "Returns { page, page_size, page_count, total_count, total_count_capped, ignored_label_ids, data: [{ story_id, " +
+        "story_category, project, created_at, labels, snippet }] }. total_count stops at 1000 (total_count_capped is then " +
+        "true): narrow the search. Label ids from another organisation are ignored and listed in ignored_label_ids. " +
+        "Errors: 422 when none of query, label_ids or outcome_id is given, or a date isn't YYYY-MM-DD.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Keywords or a phrase to search for" },
+          label_ids: { type: "array", items: { type: "number" }, description: "Only Stories carrying any of these Labels" },
+          outcome_id: { type: "number", description: "Only Stories carrying a Label linked to this Outcome (from makerble_list_outcomes)" },
+          project_ids: { type: "array", items: { type: "number" }, description: "Only these projects. Leave out for every project you can see." },
+          story_category_id: { type: "number", description: "Only Stories of this Survey (Story Category)" },
+          start_date: { type: "string", description: "Earliest Story date, YYYY-MM-DD" },
+          end_date: { type: "string", description: "Latest Story date, YYYY-MM-DD" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 25" },
+        },
+      },
+      handler: (p) => get("/stories/search", p),
+    },
+
+    {
+      name: "makerble_list_story_label_counts",
+      description:
+        "List the Labels (Story Labels) carried by the Stories in some projects and dates, with how many Stories carry " +
+        "each and the Outcomes each Label is linked to. Labels no Story there carries are left out. Use it before " +
+        "makerble_search_stories to choose label_ids, or to see how often each theme was recorded. " +
+        "Returns { data: [{ id, name, stories_in_scope, outcomes: [{ id, title }] }] }, by name.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_ids: { type: "array", items: { type: "number" }, description: "Only these projects. Leave out for every project you can see." },
+          start_date: { type: "string", description: "Earliest Story date, YYYY-MM-DD" },
+          end_date: { type: "string", description: "Latest Story date, YYYY-MM-DD" },
+        },
+      },
+      handler: (p) => get("/stories/search_labels", p),
+    },
+
+    {
       name: "makerble_list_specialisms",
       description:
         "List an organisation's Specialisms (Skills), e.g. \"Eating disorders\". Colleagues (Users) have Specialisms, " +
@@ -1952,8 +2316,9 @@ export function buildTools(api) {
         "project_ids are the projects named in a filter's criteria; it can be added to a project's toolbar only for " +
         "one of those, and only when can_add_shortcut is true. To add one, call makerble_get_saved_filter for its " +
         "views and projects, then makerble_add_saved_filter_shortcut. " +
+        "can_edit is true when you can change or delete it with makerble_save_filter or makerble_delete_saved_filter. " +
         "Returns { page, page_size, page_count, total_count, data: [{ id, name, type, organisation_id, shared, " +
-        "project_ids, can_add_shortcut, created_at, updated_at }] }, by name.",
+        "project_ids, can_add_shortcut, can_edit, who_can_edit, editor_ids, created_at, updated_at }] }, by name.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1973,7 +2338,8 @@ export function buildTools(api) {
         "the views of its app a shortcut can open (e.g. Contacts > Overview, Events > Calendar, or one of your Custom " +
         "tables), each { key, label, group }, and shortcut_projects, the projects you may add it to, each { id, name }. " +
         "shortcut_projects is empty when can_add_shortcut is false. Pass a key and a project id to " +
-        "makerble_add_saved_filter_shortcut.",
+        "makerble_add_saved_filter_shortcut. Also returns criteria, the filter settings in the shape the page's " +
+        "filters send them; read it before changing them with makerble_save_filter.",
       inputSchema: {
         type: "object",
         properties: {
@@ -2007,6 +2373,58 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_save_filter",
+      description:
+        "Save a set of filter criteria for Contacts (Beneficiaries), Events or Cases as a Saved Filter (FilterHistory), " +
+        "as the Save the filter button on those pages does, or change one. People can then apply it in one click from " +
+        "the page's Saved Filters list, or add it to a project's toolbar with makerble_add_saved_filter_shortcut. " +
+        "Without id it creates a filter: name and type are required, and organisation_id too if you belong to more " +
+        "than one organisation (charity). With id it changes only the fields you send; type and organisation_id can't " +
+        "change, and you need can_edit (makerble_list_saved_filters). " +
+        "criteria are the page's filter settings, e.g. for cases { project_ids: [\"42\"], owner_ids: [\"7\"], " +
+        "date_created_from: \"01/01/2026 - 31/03/2026\", close_cases: false }. Copy the shape from an existing " +
+        "filter's criteria (makerble_get_saved_filter); sending criteria replaces them all. Items later deleted are " +
+        "ignored when the filter is applied. " +
+        "By default only you can use it (shared false) and only you can edit it. Everyone in editor_ids must be in the " +
+        "filter's organisation. Returns the Saved Filter as makerble_get_saved_filter does; if something is wrong, the " +
+        "error lists every problem.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "A Saved Filter to change. Leave out to create one." },
+          name: { type: "string", description: "What people see in the Saved Filters list." },
+          type: { type: "string", enum: ["contacts", "events", "cases"], description: "What it filters. Creating only." },
+          organisation_id: { type: "number", description: "The organisation (charity) it belongs to. Creating only; needed if you are in several." },
+          criteria: { type: "object", description: "The filter settings, in the shape the page's filters send them." },
+          shared: { type: "boolean", description: "true to let colleagues use it; false for only you." },
+          who_can_edit: {
+            type: "string",
+            enum: ["individuals", "organisation_admins"],
+            description: "individuals: the people in editor_ids. organisation_admins: the organisation's Organisation Admins. The owner can always edit it.",
+          },
+          editor_ids: { type: "array", items: { type: "number" }, description: "User ids who can edit it, when who_can_edit is individuals. Defaults to you." },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/saved_filters/${id}`, body) : post("/saved_filters", body)),
+    },
+
+    {
+      name: "makerble_delete_saved_filter",
+      description:
+        "Delete a Saved Filter (FilterHistory) for Contacts, Events or Cases, and any shortcuts to it on project " +
+        "toolbars, as Delete in its edit popup does. You need can_edit (makerble_list_saved_filters). Returns nothing " +
+        "on success.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Saved Filter's id, from makerble_list_saved_filters." },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/saved_filters/${id}`),
+    },
+
+    {
       name: "makerble_get_bulk_action_progress",
       description:
         "Check a change to many Contacts that is running in the background (more than 50 Contacts), e.g. one " +
@@ -2027,6 +2445,7 @@ export function buildTools(api) {
       name: "makerble_get_contact",
       description:
         "Get a single Contact (Beneficiary) by ID, including all custom fields. " +
+        "Each custom field has field_class and field_id, which name the field itself for makerble_update_contact_bio_fields. " +
         "Opening a Contact this way is recorded in its Access Log (the audit trail of who viewed it), " +
         "under your name and marked as via MCP, so use makerble_list_contacts when you only need to find or scan Contacts. " +
         "Field Visibility (Settings → Field Visibility) can hide a field from you: such a custom field comes back with restricted: true and value: null, and a hidden built-in field (dob, mobile, email, address) comes back null and is named in restricted_fields. Restricted means you may not see the answer, not that it is blank; never guess it or ask the user to reveal it. " +
@@ -2041,6 +2460,60 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/beneficiaries/${id}`),
+    },
+
+    {
+      name: "makerble_update_contact_bio_fields",
+      description:
+        "Change a Contact's (Beneficiary's) answers to Bio fields: the fields on their Contact Forms (Beneficiary Categories), " +
+        "such as School, Gender or Date of birth. Use it to correct or fill in a few answers without re-sending the whole Contact. " +
+        "Each field is { field_class, field_id, value }: " +
+        "field_class \"CustomField\" (a text, number, date, time or telephone field) with the field's id and a string value; " +
+        "\"RatioSet\" (a Dropdown) with the Dropdown's id and value as an array of answer (SubRatio) ids, [] to clear it; " +
+        "or \"BeneficiaryColumn\" with field_id \"date_of_birth\" (YYYY-MM-DD) or \"address\" and a string value. " +
+        "Dates may be YYYY-MM-DD and times HH:MM (24-hour). A blank string clears an answer, except on a mandatory field. " +
+        "Workflow: 1) makerble_get_contact: each of its custom_fields has field_class and field_id, which are exactly " +
+        "what this tool takes (its id is the field's place on a form, not the field: don't send that); " +
+        "for a field the Contact hasn't answered yet, makerble_list_contact_bio_form_fields gives the field id; " +
+        "2) makerble_list_answer_choices (ratio_set_ids: the Dropdown's field_id) for Dropdown answer ids; " +
+        "3) call this tool with up to 50 fields. " +
+        "Every field is checked before anything is saved, so one refused field leaves the Contact unchanged. A field is refused when: " +
+        "you can't edit the Contact (Charity Editors, and Project Editors or Changemakers on one of its projects as the organisation allows); " +
+        "Field Visibility hides it from you; it isn't on any of the Contact's own forms; it is a file, signature, weekly availability " +
+        "or extended table field, or an email the organisation messages Contacts through (change those on the Contact's Edit Bio page); " +
+        "a mandatory field is left empty; or a Dropdown answer isn't one of its choices. " +
+        "Returns {data: [{field_class, field_id, value}]}, value being what the field now shows (Dropdown answers joined with ', '), " +
+        "or {errors: [...]} explaining what was refused.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Contact (Beneficiary) ID." },
+          fields: {
+            type: "array",
+            minItems: 1,
+            maxItems: 50,
+            description: "The answers to change.",
+            items: {
+              type: "object",
+              properties: {
+                field_class: { type: "string", enum: ["CustomField", "RatioSet", "BeneficiaryColumn"] },
+                field_id: {
+                  type: ["number", "string"],
+                  description: "The CustomField or RatioSet (Dropdown) id, or \"date_of_birth\" / \"address\" for a BeneficiaryColumn.",
+                },
+                value: {
+                  type: ["string", "array"],
+                  items: { type: "number" },
+                  description: "A string, or for a Dropdown an array of answer (SubRatio) ids.",
+                },
+              },
+              required: ["field_class", "field_id", "value"],
+            },
+          },
+        },
+        required: ["id", "fields"],
+      },
+      handler: ({ id, fields }) => patch(`/beneficiaries/${id}/bio_fields`, { fields }),
     },
 
     // ── Versions (audit trail) ─────────────────────────────────────────────────
@@ -3087,7 +3560,9 @@ export function buildTools(api) {
         "List an Organisation's Checklists. A Checklist is an ordered list of actions the Organisation " +
         "expects to be done for each Contact (beneficiary), e.g. 'give them a Role', 'complete the Alpha " +
         "Contact Form', 'invite them to an induction event'. Returns each Checklist's id, name, description " +
-        "and actions_count. Organisation editors and reporters, and its Project Managers, can see them. " +
+        "and actions_count. Organisation editors and reporters, and its Project Managers, see all of them; a " +
+        "Project reporter or observer sees only those added to their Projects (the same ones as their Checklist tabs " +
+        "on Today › Focus). " +
         "With project_id, lists only the Checklists added to that Project, as its profile page's Checklist panel does; " +
         "with album_id, only those added to that Album's (Bundle's) Projects.",
       inputSchema: {
@@ -5455,8 +5930,9 @@ export function buildTools(api) {
         "List an organisation's Relationship Categories: the kinds of relationship Contacts (Beneficiaries) can have " +
         "with each other, each with two sides, e.g. School & Pupil or Mother & Son (parent_title and child_title). " +
         "Use an id with makerble_create_signup_page (fixed) or makerble_create_permitted_relationship. Any member of the " +
-        "organisation can list them. " +
-        "Returns { page, page_size, page_count, total_count, data: [{ id, parent_title, child_title, created_at, updated_at }] }.",
+        "organisation can list them. counts_as_household says whether Contacts linked by the category are counted as " +
+        "one household (family), e.g. Parent & Child or Partner & Partner. " +
+        "Returns { page, page_size, page_count, total_count, data: [{ id, parent_title, child_title, counts_as_household, created_at, updated_at }] }.",
       inputSchema: {
         type: "object",
         properties: {
@@ -5482,18 +5958,45 @@ export function buildTools(api) {
         "\nAlways call makerble_list_relationship_categories first and reuse a category that already fits. The same " +
         "pair of titles can't exist twice in an organisation, whatever their case: the API then answers 422 with " +
         "errors ['Already exists'] and existing_id, the id of the one already there; use that id instead. " +
+        "\nSet counts_as_household to true for a family relationship (e.g. Parent & Child, Partner & Partner): " +
+        "Contacts linked by it, directly or through other Contacts, are then counted as one household. " +
         "\nOnly organisation editors (Organisation Admins) may create them; anyone else gets 403. " +
-        "Returns the category: { id, parent_title, child_title, created_at, updated_at }.",
+        "Returns the category: { id, parent_title, child_title, counts_as_household, created_at, updated_at }.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "The organisation. Optional if you belong to only one organisation." },
           parent_title: { type: "string", description: "The first side, e.g. Parent" },
           child_title: { type: "string", description: "The second side, e.g. Child" },
+          counts_as_household: { type: "boolean", description: "Whether Contacts linked by this category count as one household. Defaults to false." },
         },
         required: ["parent_title", "child_title"],
       },
       handler: (p) => post("/relationship_categories", p),
+    },
+
+    {
+      name: "makerble_update_relationship_category",
+      description:
+        "Change a Relationship Category: its titles (parent_title, child_title) or whether it counts as a household " +
+        "(counts_as_household). This is 'Edit' on the organisation's Relationship Types page. " +
+        "\nUse it to mark the family relationships an organisation uses (e.g. Parent & Child, Partner & Partner) so " +
+        "that Contacts linked by them, directly or through other Contacts, are counted as one household. Households " +
+        "are recalculated in the background within a few minutes. Get the id from makerble_list_relationship_categories. " +
+        "\nOnly organisation editors (Organisation Admins) may change them; anyone else gets 403. Renaming to a pair of " +
+        "titles that already exists answers 422. " +
+        "Returns the category: { id, parent_title, child_title, counts_as_household, created_at, updated_at }.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Relationship Category" },
+          parent_title: { type: "string", description: "The new first side, e.g. Parent" },
+          child_title: { type: "string", description: "The new second side, e.g. Child" },
+          counts_as_household: { type: "boolean", description: "Whether Contacts linked by this category count as one household" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...body }) => patch(`/relationship_categories/${id}`, body),
     },
 
     {
@@ -6054,6 +6557,153 @@ export function buildTools(api) {
       handler: async ({ id, charity_id }) => {
         await del(`/framework_links/${id}?charity_id=${encodeURIComponent(charity_id)}`);
         return { deleted: true, id };
+      },
+    },
+
+    {
+      name: "makerble_explore_financial_values",
+      description:
+        "Search the Financial Values you may use, or read one in full. A Financial Value is a published money value " +
+        "for an outcome, e.g. \"Moving into work: £1,234 a year\" from HACT, that a project puts against its Metrics " +
+        "(Changes and Indicators) on its Financial Value calculator to show the value its work creates. Its amount is " +
+        "per person, in the currency of its country. You see your own, your organisations', those shared with you " +
+        "and those shared with everyone: the same ones the calculator lets you choose. Check here before " +
+        "makerble_create_financial_value so you don't create a duplicate.\n" +
+        "With id, returns that Financial Value. Otherwise returns { page, page_size, page_count, total_count, data: [{ id, " +
+        "name, code, amount, currency, year, country, category { id, name } (its Methodology), sources [{ id, name }], " +
+        "publisher, short_description, calculation_description, verified, owner_type ('Organisation' or 'User'), " +
+        "owner_id, privacy, project_ids, formula, localised, national_amount, created_at, updated_at }] }, by name. " +
+        "A localised Financial Value (localised: true) depends on where the work happens or the industry: its formula " +
+        "names factors from makerble_list_regions_and_industries, e.g. (industry.gva_multiplier - 1) * region.regional_gva, " +
+        "and each project values it with its own Region and Industry (see makerble_get_project_settings); " +
+        "national_amount (the same as amount) applies where no Region or Industry is set. privacy is who may use it: " +
+        "only_project_colleagues (only in project_ids), only_charity_colleagues, charity_plus_network or everyone. " +
+        "verified means Makerble has checked it. Errors: 404 for one you may not use.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "Read this Financial Value. Leave out to search." },
+          search: { type: "string", description: "Part of the name or code, case-insensitive, e.g. \"employment\"" },
+          category_id: { type: "number", description: "Only this Methodology (Financial Value Category)" },
+          source_id: { type: "number", description: "Only those from this Source, e.g. HACT" },
+          country_id: { type: "number", description: "Only those for this country" },
+          verified: { type: "boolean", description: "true for only those Makerble has checked, false for only unchecked ones" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+          last_synced_datetime: { type: "string", description: "Only those changed since this time (ISO 8601)" },
+        },
+      },
+      handler: ({ id, ...params }) => (id ? get(`/financial_values/${id}`) : get("/financial_values", params)),
+    },
+
+    {
+      name: "makerble_create_financial_value",
+      description:
+        "Create a Financial Value: a published money value per person for an outcome, e.g. \"Moving into work: " +
+        "£1,234 a year\", that a project can put against its Metrics with makerble_set_project_financial_values. " +
+        "Search makerble_explore_financial_values first: if a suitable one exists, use it instead. Its amount is in the " +
+        "currency of its country. category, sources and country are names that must already exist in Makerble; if " +
+        "one doesn't match, nothing is made and the error says which, so ask the user for the right name. It belongs " +
+        "to the organisation you name (one you are an Organisation Admin of), or to you if you name none. privacy " +
+        "says who may use it; give project_ids only for 'Project colleagues only'. " +
+        "Returns the new Financial Value, as makerble_explore_financial_values does. Errors: 403 for an organisation " +
+        "you can't edit; 422 with errors for anything else, and existing_id when its owner already has a Financial " +
+        "Value with this name.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "What it values, e.g. \"Moving into work\"" },
+          amount: { type: "number", description: "The value per person, a number with no currency symbol, e.g. 1234.5" },
+          year: { type: "number", description: "The year the value applies to, e.g. 2023" },
+          country: { type: "string", description: "The country it applies to, by name, e.g. \"United Kingdom\". Sets its currency." },
+          privacy: {
+            type: "string",
+            enum: ["Project colleagues only", "Organisation colleagues only", "Network & organisation colleagues only", "Everyone"],
+            description: "Who may use it",
+          },
+          organisation_id: { type: "number", description: "The organisation that will own it. Leave out to make it your own." },
+          project_ids: { type: "array", items: { type: "number" }, description: "Project colleagues only: the projects whose colleagues may use it" },
+          code: { type: "string", description: "A reference code of letters and numbers only, e.g. \"HACT123\"" },
+          category: { type: "string", description: "The name of its Methodology (Financial Value Category)" },
+          sources: { type: "array", items: { type: "string" }, description: "Names of the Sources it comes from, e.g. \"HACT\"" },
+          publisher: { type: "string", description: "The web address of the source" },
+          short_description: { type: "string", description: "One or two sentences on what it values" },
+          calculation_description: { type: "string", description: "How the value was calculated; simple HTML allowed" },
+          formula: {
+            type: "string",
+            description: "Only for a localised Financial Value, whose amount depends on the Region or Industry: arithmetic " +
+              "(numbers, + - * / and brackets) over factors named dimension.key, e.g. \"region.median_wage\" or " +
+              "\"(industry.gva_multiplier - 1) * region.regional_gva\". List the factors with makerble_list_regions_and_industries. " +
+              "amount is then the national amount, used where no Region or Industry is set.",
+          },
+        },
+        required: ["name", "amount", "year", "country", "privacy"],
+      },
+      handler: (p) => post("/financial_values", p),
+    },
+
+    {
+      name: "makerble_set_project_financial_values",
+      description:
+        "See or change which Financial Values a project puts against its Metrics on its Financial Value calculator " +
+        "(project, More Options, Financial Values), and the financial value its work has created. Each Metric " +
+        "(a Change or an Indicator the project tracks or records in its Stories) can have several Financial Values; " +
+        "the project's financial value is each Metric's result times the amounts of its Financial Values, as on the " +
+        "Financial Calculator tile, added up separately for each currency. Only a Project Manager or Organisation " +
+        "Admin of the project may use this.\n" +
+        "attach puts Financial Values against Metrics (it also turns on the project's Financial Calculator); detach " +
+        "takes them off by attachment id. Leave both out to just read. Attaching one that is already there only " +
+        "changes its colour. A Financial Value shared with Project colleagues only can only be used in its projects.\n" +
+        "Workflow: (1) makerble_get_project or makerble_list_indicators for the project's Metric ids; " +
+        "(2) makerble_explore_financial_values (or makerble_create_financial_value); (3) this tool.\n" +
+        "Returns { project_id, financial_calculator_enabled, totals: [{ currency, symbol, amount }], page, page_size, " +
+        "page_count, total_count, data: [{ id (the attachment id), metric_type, metric_id, metric_name, color, " +
+        "financial_value { id, name, amount, currency }, quantity (the Metric's result), sub_total, created_at }] }, " +
+        "plus errors[] for any attach or detach that was refused. Errors: 403 if you can't use the calculator; 404 " +
+        "for a project outside your organisations.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number", description: "The project" },
+          attach: {
+            type: "array",
+            description: "Financial Values to put against Metrics",
+            items: {
+              type: "object",
+              properties: {
+                metric_type: { type: "string", enum: ["Change", "Indicator"] },
+                metric_id: { type: "number" },
+                financial_value_id: { type: "number", description: "From makerble_explore_financial_values" },
+                color: { type: "string", description: "Optional hex colour for the Metric's slice, e.g. \"#36ac9a\"" },
+              },
+              required: ["metric_type", "metric_id", "financial_value_id"],
+            },
+          },
+          detach: { type: "array", items: { type: "number" }, description: "Attachment ids (data[].id) to take off" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, at most 200" },
+        },
+        required: ["project_id"],
+      },
+      handler: async ({ project_id, attach = [], detach = [], page, per_page }) => {
+        const path = `/projects/${project_id}/financial_values`;
+        const errors = [];
+        for (const item of attach) {
+          try {
+            await post(path, item);
+          } catch (error) {
+            errors.push({ attach: item, error: error.message });
+          }
+        }
+        for (const id of detach) {
+          try {
+            await del(`${path}/${id}`);
+          } catch (error) {
+            errors.push({ detach: id, error: error.message });
+          }
+        }
+        const result = await get(path, { page, per_page });
+        return errors.length ? { ...result, errors } : result;
       },
     },
 
@@ -6695,6 +7345,7 @@ export function buildTools(api) {
         "Only Organisation Admins can see this list: anyone else gets 403 'Only an Organisation Admin " +
         "can list Event Formats.' Pass charity_id to list one organisation's formats. " +
         "Each item returns id, name, is_default (one of the formats every organisation starts with), " +
+        "is_organisation_default (the organisation's chosen default format, added to a Project whenever events are turned on there), " +
         "charity_id, events_count (events using it), projects_count (projects it is added to), " +
         "can_delete and delete_blocked_reason (why it can't be deleted yet, or null). Use it to find the " +
         "id for makerble_get_event_format, makerble_update_event_format and makerble_delete_event_format, and to tell " +
@@ -6721,7 +7372,7 @@ export function buildTools(api) {
         "organisation can read it (others get 403; another organisation's returns 404). Find the id with " +
         "makerble_list_event_formats. Use it to check whether a format is a one-to-one or group appointment " +
         "and how long its appointments last. " +
-        "Returns the Event Format: id, name, is_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -6746,7 +7397,7 @@ export function buildTools(api) {
         "cancellation_guest_status_id (one of its Guest Statuses, usually Cancelled). " +
         "To use it in a Project afterwards, add it to the Project in Makerble. " +
         "Invalid settings return 422 with errors listing each problem. " +
-        "Returns the Event Format: id, name, is_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -6782,8 +7433,12 @@ export function buildTools(api) {
         "for Not an appointment), its default length, and the preparation and debrief time either side, or turn " +
         "on the 'Add to Calendar' email to guests and whether they can cancel from it. Remove the cancellation " +
         "Guest Status from guest_status_ids only after setting allow_guests_to_cancel to false. " +
+        "Set is_organisation_default to true to make this the organisation's default Event Format, as Make default on the " +
+        "Manage Event Formats page does: Makerble adds the default to a Project whenever events are turned on there (on " +
+        "Project Preferences, by adding the Events app, or by a Project Automation), so the Project's staff can create events " +
+        "straight away. It moves from any other format (an organisation has at most one); false stops this being the default. " +
         "Invalid settings return 422 with errors, e.g. a default length not in 5-minute steps. " +
-        "Returns the Event Format: id, name, is_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -6803,6 +7458,7 @@ export function buildTools(api) {
           send_add_to_calendar_email: { type: "boolean", description: "Email each guest (Contact) added to an event of this format, confirming the booking with links to add it to Google Calendar or their own calendar. The organisation must have email messaging turned on (422 otherwise)" },
           allow_guests_to_cancel: { type: "boolean", description: "Add a link to that email that lets the guest cancel. Only kept while send_add_to_calendar_email is true" },
           cancellation_guest_status_id: { type: ["number", "null"], description: "The Guest Status (event state) a guest who cancels is moved to, usually the organisation's 'Cancelled'. Required when allow_guests_to_cancel is true, and must be one of this Event Format's Guest Statuses" },
+          is_organisation_default: { type: "boolean", description: "true makes this the organisation's default Event Format, added to a Project whenever events are turned on there (moving it from any other format); false stops it being the default" },
         },
         required: ["id"],
       },
@@ -8046,15 +8702,136 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_get_weekly_email",
+      description:
+        "Get one week's weekly email of feature announcements: the email Makerble sends its users each week about " +
+        "new features (Site Overview › Weekly email). Makerble staff (System Access) only.\n\n" +
+        "A week runs Monday to Sunday. Its email is filled automatically with the feature launches of Makerble's " +
+        "own announcements that start that week, and staff can add, remove and reorder them, write a subject and an " +
+        "opening paragraph, pause it, and approve it. Each person gets only the items whose announcement they are in " +
+        "the audience of; Contacts with a login, Survey Portal users and people who turned it off get nothing, and a " +
+        "week with no items sends nothing.\n\n" +
+        "Leave week out for the coming week's email (this week's until it has been sent, then next week's), or send " +
+        "any date in another week. Returns week_starts_on, status (open or sent), editable, paused, subject, intro, " +
+        "send_at (when it goes automatically), waiting_for_approval (true while it needs makerble_approve_weekly_email), " +
+        "items (feature_launch_id, name, position, source), sent_at, recipients_count, and setting (how it is sent).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+        },
+      },
+      handler: (p) => get("/weekly_feature_email", p),
+    },
+
+    {
+      name: "makerble_list_weekly_emails",
+      description:
+        "List every week's weekly email of feature announcements, newest week first, with each one's items, status, " +
+        "when it was sent and to how many people. Makerble staff only. Use makerble_get_weekly_email for one week.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number", description: "Page number (default 1)" },
+          per_page: { type: "number", description: "Results per page (default 10, max 200)" },
+        },
+      },
+      handler: (p) => get("/weekly_feature_emails", p),
+    },
+
+    {
+      name: "makerble_update_weekly_email",
+      description:
+        "Change one week's weekly email of feature announcements: its items (feature launches) and their order, its " +
+        "subject, its opening paragraph, or pause it. Makerble staff only. Only what you send changes.\n\n" +
+        "feature_launch_ids is the WHOLE list of items, in order (up to 10): launches left out are removed, and stay " +
+        "removed when the week fills again from new announcements; new ones are added. A week that has been sent, " +
+        "or is over, can't change. paused: true stops it sending until you send paused: false.\n\n" +
+        "Workflow to prepare the coming week's email: makerble_get_weekly_email to see what filled it, " +
+        "makerble_list_feature_launches to find other launches, this tool to set the items and intro, " +
+        "makerble_preview_weekly_email to check it as a few different users get it, then makerble_approve_weekly_email " +
+        "if the setting is Send once approved. Returns the week's email after the change.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+          feature_launch_ids: {
+            type: "array",
+            maxItems: 10,
+            items: { type: "number" },
+            description: "Every item, in order, from makerble_list_feature_launches. Send [] to remove them all",
+          },
+          subject: { type: "string", description: "The subject. Send an empty string to name the features" },
+          intro: { type: "string", description: "An opening paragraph, up to 1000 characters" },
+          paused: { type: "boolean", description: "true to stop it sending, false to resume it" },
+        },
+      },
+      handler: (body) => patch("/weekly_feature_email", body),
+    },
+
+    {
+      name: "makerble_preview_weekly_email",
+      description:
+        "See one week's weekly email of feature announcements as one Makerble user would get it, sending nothing: " +
+        "only the items whose announcement they are in the audience of, with their name and unsubscribe link. " +
+        "Makerble staff only. Leave user_email out to see your own.\n\n" +
+        "Returns to, gets_email, and either subject, feature_launch_ids (their items), html and text, or, when they " +
+        "would get nothing, left_out saying why (they turned it off, a Contact with a login or Survey Portal user, " +
+        "unconfirmed, or in the audience of none of the week's items).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+          user_email: { type: "string", description: "See it as this Makerble user gets it. Leave out for your own" },
+        },
+      },
+      handler: (body) => post("/weekly_feature_email/preview", body),
+    },
+
+    {
+      name: "makerble_approve_weekly_email",
+      description:
+        "Approve and send one week's weekly email of feature announcements: records that you approved it, resumes " +
+        "it if paused, and sends it to everyone who gets it STRAIGHT AWAY. This emails real users and can't be " +
+        "undone, so preview it first and only do this when a person has asked you to send it. Makerble staff only. " +
+        "A week with no items, or one already sent, is refused. Returns the week's email, now sent.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          week: { type: "string", description: "Any date in the week, as YYYY-MM-DD. Leave out for the coming week" },
+        },
+      },
+      handler: (body) => post("/weekly_feature_email/approve", body),
+    },
+
+    {
+      name: "makerble_set_weekly_email_sending",
+      description:
+        "Change how the weekly email of feature announcements is sent, for every week. send_mode 'automatic' (Send " +
+        "automatically) sends each week's email on its day and hour unless it is paused; 'approval' (Send once " +
+        "approved) waits for makerble_approve_weekly_email. send_day is 1 (Monday) to 7 (Sunday) and send_hour 0 to " +
+        "23, in UK time. Only what you send changes. Makerble staff only. Returns the setting.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          send_mode: { type: "string", enum: ["automatic", "approval"] },
+          send_day: { type: "number", description: "1 (Monday) to 7 (Sunday)" },
+          send_hour: { type: "number", description: "0 to 23, UK time" },
+        },
+      },
+      handler: (body) => patch("/weekly_feature_email/setting", body),
+    },
+
+    {
       name: "makerble_list_training_materials",
       description:
         "List an Organisation's Training materials (CP-9130), as on the Training materials page under Helpdesk: links " +
         "to the organisation's own training documents and videos (crib sheets in Google Docs, Word Online, SharePoint, " +
         "Loom and so on), each shown to the whole Organisation or to chosen Teams and Workspaces (Projects). Returns " +
         "only what the signed-in user may see: an Organisation Admin sees them all, anyone else sees those for " +
-        "everyone, for their Teams and for Workspaces they have a role on. Each has id, name, url, description, " +
+        "everyone, for their Teams and for Workspaces they have a role on, and those they own. Each has id, name, url, description, " +
         "material_type (document or video), all_organisation, team_ids, project_ids, owner_name (who to ask about it), " +
-        "reviewed_at and, for Organisation Admins, review_due (last reviewed over 12 months ago). Use it to point " +
+        "reviewed_at and, where the user may change it, review_due (last reviewed over 12 months ago). Use it to point " +
         "someone to the right guide, e.g. 'how do I add a new school?'. Pass project_id for one Workspace's training.",
       inputSchema: {
         type: "object",
@@ -8076,9 +8853,9 @@ export function buildTools(api) {
         "Add a Training material (CP-9130) to an Organisation: a name and an https link to one of its own training " +
         "documents or videos, and who it is for: all_organisation true, and/or team_ids (from the Organisation's Teams) " +
         "and project_ids (Workspaces). At least one is required. Makerble stores only the link, so remind the user to " +
-        "share the document with the same people, or they will see a request-access page. Only an Organisation Admin " +
-        "(or Makerble staff) can add one. owner_id (the person colleagues should ask) defaults to the user and must be " +
-        "an Organisation Admin. Returns the material, with its id.",
+        "share the document with the same people, or they will see a request-access page. An Organisation Admin, a " +
+        "Team Leader or a Project Editor (or Makerble staff) can add one. owner_id (the person colleagues should ask) " +
+        "defaults to the user and must be an Organisation Admin, Team Leader or Project Editor. Returns the material, with its id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8090,7 +8867,7 @@ export function buildTools(api) {
           all_organisation: { type: "boolean", description: "For everyone in the Organisation" },
           team_ids: { type: "array", items: { type: "number" }, description: "Teams it is for" },
           project_ids: { type: "array", items: { type: "number" }, description: "Workspaces (Projects) it is for" },
-          owner_id: { type: "number", description: "Who to ask about it; an Organisation Admin" },
+          owner_id: { type: "number", description: "Who to ask about it; an Organisation Admin, Team Leader or Project Editor (a User id)" },
         },
         required: ["organisation_id", "name", "url"],
       },
@@ -8104,7 +8881,8 @@ export function buildTools(api) {
         "fields to change; team_ids and project_ids replace who it is linked to (moving a guide from one Team to " +
         "another takes it away from the first Team's members). mark_as_reviewed true sets its last reviewed date to " +
         "now, clearing Review due. remove true deletes it from Makerble (the document itself is untouched); confirm " +
-        "with the user first. Only an Organisation Admin (or Makerble staff). Get ids from makerble_list_training_materials.",
+        "with the user first. An Organisation Admin (or Makerble staff) can change any of them; a Team Leader or " +
+        "Project Editor only those they own. Get ids from makerble_list_training_materials.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8161,17 +8939,23 @@ export function buildTools(api) {
       name: "makerble_get_colleague_capacity",
       description:
         "Get a colleague's (User's) capacity caps in one Organisation (Charity), and how much they have taken on, " +
-        "as in the Edit capacity popup on the Staff Availability page (CP-9146). Caps: max_per_day and max_per_week " +
-        "(appointments) and max_one_to_one_contacts (Contacts with an upcoming one-to-one appointment with them); " +
-        "null means no limit. usage gives appointments_today, appointments_this_week and ongoing_one_to_one_contacts, " +
-        "in the Organisation's time zone. An appointment is an event whose Event Format (event category) has an " +
-        "appointment_type (one_to_one or group, see makerble_get_event_format) where the colleague is an Event Worker. " +
+        "as in the Edit capacity popup on the Staff Availability page (CP-9146, CP-9386). There are two kinds of cap; " +
+        "null means no limit, and a colleague is fully booked on a day when they reach either.\n\n" +
+        "Sessions: every event in the Organisation where the colleague is an Event Worker, group sessions and " +
+        "appointments alike. Capped by max_sessions_per_day and max_sessions_per_week.\n" +
+        "Appointments: events whose Event Format (event category) has the Appointment type (appointment_type " +
+        "one_to_one; see makerble_get_event_format). An appointment is with one Contact and can have more than one " +
+        "staff member: it counts once for each of its Event Workers. Group sessions are not appointments. Capped by " +
+        "max_per_day and max_per_week, and by max_one_to_one_contacts (Contacts with an upcoming appointment with them).\n\n" +
+        "usage gives sessions_today, sessions_this_week, appointments_today, appointments_this_week and " +
+        "ongoing_one_to_one_contacts, in the Organisation's time zone (weeks run Monday to Sunday). " +
         "Use it to tell whether a colleague is fully booked before assigning them to an event or a new Contact. " +
         "Anyone who sees the colleague on Staff Availability can read this: the colleague themselves, their Team " +
         "Leaders, Project Editors of their Projects and Organisation Admins (Charity Editors). can_edit says whether " +
         "the signed-in user may change the caps with makerble_set_colleague_capacity. 403 if they can't see the " +
         "colleague, 404 for an Organisation they aren't in. " +
-        "Returns { user_id, charity_id, max_per_day, max_per_week, max_one_to_one_contacts, can_edit, usage }.",
+        "Returns { user_id, charity_id, max_sessions_per_day, max_sessions_per_week, max_per_day, max_per_week, " +
+        "max_one_to_one_contacts, can_edit, usage }.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8187,8 +8971,12 @@ export function buildTools(api) {
       name: "makerble_set_colleague_capacity",
       description:
         "Set a colleague's (User's) capacity caps in one Organisation (Charity), as Edit capacity on the Staff " +
-        "Availability page does (CP-9146): max_per_day and max_per_week (appointments) and max_one_to_one_contacts " +
-        "(Contacts with an upcoming one-to-one appointment with them). Only the caps you send change; send null to " +
+        "Availability page does (CP-9146, CP-9386). Session caps, max_sessions_per_day and max_sessions_per_week, " +
+        "count every event the colleague is an Event Worker on, group or appointment. Appointment caps, max_per_day " +
+        "and max_per_week, count only events whose Event Format has the Appointment type (one_to_one), once for each " +
+        "Event Worker; max_one_to_one_contacts caps the Contacts with an upcoming appointment with them. For example, " +
+        "6 sessions a day and 4 appointments a day lets a colleague run 2 group sessions and 4 appointments. Only the " +
+        "caps you send change; send null to " +
         "remove a limit. Whole numbers from 0 to 1000. Only an Organisation Admin (Charity Editor), or a Team Leader " +
         "of a Team the colleague is in, may set them; a colleague can't set their own (403). Invalid values return 422 " +
         "with errors. Returns the same as makerble_get_colleague_capacity.",
@@ -8197,9 +8985,11 @@ export function buildTools(api) {
         properties: {
           user_id: { type: "number", description: "The colleague (User) ID" },
           organisation_id: { type: "number", description: "The Organisation (Charity) ID" },
+          max_sessions_per_day: { type: ["number", "null"], description: "Maximum sessions (any event they are an Event Worker on) a day, or null for no limit" },
+          max_sessions_per_week: { type: ["number", "null"], description: "Maximum sessions (any event they are an Event Worker on) a week, or null for no limit" },
           max_per_day: { type: ["number", "null"], description: "Maximum appointments a day, or null for no limit" },
           max_per_week: { type: ["number", "null"], description: "Maximum appointments a week, or null for no limit" },
-          max_one_to_one_contacts: { type: ["number", "null"], description: "Maximum ongoing one-to-one Contacts, or null for no limit" },
+          max_one_to_one_contacts: { type: ["number", "null"], description: "Maximum ongoing Contacts with appointments, or null for no limit" },
         },
         required: ["user_id", "organisation_id"],
       },
@@ -8214,9 +9004,9 @@ export function buildTools(api) {
         "preparation and debrief times, fits inside the colleague's availability on the Staff Availability page " +
         "(respecting its Event Format and Project restrictions), overlaps none of their unavailability (leave, " +
         "sickness, training; see makerble_list_unavailability) and none of their Event Worker assignments (each padded " +
-        "by its own Event Format's preparation and debrief times), and is on a day and in a week below their caps " +
-        "(see makerble_get_colleague_capacity). A colleague at their limit of one-to-one Contacts has no free " +
-        "one-to-one slots at all. Starts fall on the quarter hour, in the Organisation's time zone. The Event Format " +
+        "by its own Event Format's preparation and debrief times), and is on a day and in a week below their session " +
+        "caps and, for an appointment Event Format, their appointment caps (see makerble_get_colleague_capacity). A " +
+        "colleague at their limit of appointment Contacts has no free appointment slots at all. Starts fall on the quarter hour, in the Organisation's time zone. The Event Format " +
         "needs a Default length (422 without one; see makerble_get_event_format).\n\n" +
         "By default it returns single free slots from today for 8 weeks. Pass weekly_sessions to plan a recurring " +
         "appointment: each weekly time (e.g. Mondays 10:00) is returned once, from the first date on which every one " +
@@ -8379,6 +9169,118 @@ export function buildTools(api) {
         required: ["id", "user_id"],
       },
       handler: ({ id, user_id }) => post(`/tours/${id}/reminders`, { user_id }),
+    },
+
+    // ── Social posts (CP-9437) ──────────────────────────────────────────────
+    {
+      name: "makerble_list_social_posts",
+      description:
+        "List social posts (CP-9437): a feature launch's posts for Makerble's own LinkedIn company page, Instagram " +
+        "and X, at most one per channel for each launch, reviewed by Makerble staff in Site Overview › Social " +
+        "posts. They are only ever about Makerble's feature launches (makerble_list_feature_launches), never an " +
+        "organisation's data. Each has its channel (linkedin, instagram or x), copy (body), media (the launch's " +
+        "still_frame, gif or video, an uploaded image, or none) with media_url and alt text, link_url, planned_at " +
+        "and status: draft, approved, scheduled, published or failed. Posts come by planned time, those without " +
+        "one last. Narrow them with feature_launch_id, channel, status or week (any date in the week; weeks start " +
+        "on Monday). Send id to get one post. Makerble staff (System Access) only; anyone else gets 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "One social post to get. Leave out to list them." },
+          feature_launch_id: { type: "number", description: "Only this feature launch's posts, from makerble_list_feature_launches" },
+          channel: { type: "string", enum: ["linkedin", "instagram", "x"] },
+          status: { type: "string", enum: ["draft", "approved", "scheduled", "published", "failed"] },
+          week: { type: "string", description: "Only posts planned in the week holding this date (YYYY-MM-DD)" },
+          page: { type: "number" },
+          per_page: { type: "number" },
+          last_synced_datetime: { type: "string", description: "Only posts changed after this ISO 8601 time" },
+        },
+      },
+      handler: ({ id, ...p }) => (id ? get(`/social_posts/${id}`) : get("/social_posts", p)),
+    },
+
+    {
+      name: "makerble_save_social_post",
+      description:
+        "Create or update a draft social post for a feature launch, for Makerble's LinkedIn company page, " +
+        "Instagram or X. Makerble staff (System Access) only. This only ever writes drafts: it never approves, " +
+        "schedules or publishes, so a person reviews every post in Site Overview › Social posts.\n\n" +
+        "Without id it creates one: feature_launch_id, channel and body are needed, and a launch can have one post " +
+        "per channel. With id it changes only the fields sent (send null or an empty string to clear one); the " +
+        "channel never changes, and changing an approved post sends it back to draft. A published post can't be " +
+        "changed.\n\n" +
+        "Channel rules: x is at most 280 characters, counting a link as 23 after a space. instagram is for Major " +
+        "feature launches only, needs media, is at most 2,200 characters, and because a caption's link isn't " +
+        "clickable, a post with a link must say the setting's wording, \"link in bio\" unless changed " +
+        "(makerble_set_social_post_settings). linkedin is at most 3,000 characters with an image or GIF, not a " +
+        "video. Minor and Standard launches get a LinkedIn and an X post if wanted; Major launches get all three.\n\n" +
+        "media is still_frame, gif or video (the launch must already have it: see makerble_get_feature_launch), " +
+        "image (send image as { filename, data } with the data in base64: a PNG, JPG, GIF or WebP up to 5 MB) or " +
+        "none; every media but none needs media_alt. Leave out planned_at and it is 10:00 UK time on the start " +
+        "date of the launch's first announcement; leave out link_url and it is the blog post for a Major launch, " +
+        "otherwise the launch's deep link.\n\n" +
+        "Workflow: get the launch with makerble_get_feature_launch and write each channel's copy from its " +
+        "short_description and email_description, in the words people see in Makerble (Contacts, Surveys, " +
+        "organisation). Check makerble_list_social_posts with feature_launch_id first and update a channel's post " +
+        "if it exists.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The social post to update. Leave out to create one." },
+          feature_launch_id: { type: "number", description: "For a new post: the feature launch, from makerble_list_feature_launches" },
+          channel: { type: "string", enum: ["linkedin", "instagram", "x"], description: "For a new post only" },
+          body: { type: "string", description: "The post's copy, within the channel's limit" },
+          media: { type: "string", enum: ["none", "still_frame", "gif", "video", "image"] },
+          media_alt: { type: ["string", "null"], description: "What the media shows, for screen readers, up to 250 characters" },
+          image: {
+            type: "object",
+            description: "For media: image, the file as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          link_url: { type: ["string", "null"], description: "An https address" },
+          planned_at: { type: ["string", "null"], description: "When it should go out, ISO 8601" },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/social_posts/${id}`, body) : post("/social_posts", body)),
+    },
+
+    {
+      name: "makerble_approve_social_post",
+      description:
+        "Approve a draft social post, or send an approved or failed one back to draft, as the Approve and Send " +
+        "back to draft buttons in Site Overview › Social posts do. Makerble staff (System Access) only. These " +
+        "posts go out from Makerble's public company profiles, so only approve when the person you are helping " +
+        "has read the post and asked you to approve it. Approving needs the post to pass its channel's rules and " +
+        "to have a planned_at. With the setting Publish once approved (the default) only approved posts are " +
+        "published. Returns the post with its new status, or errors saying why it can't change.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The social post, from makerble_list_social_posts" },
+          decision: { type: "string", enum: ["approve", "send_back"], description: "approve, or send_back to draft" },
+        },
+        required: ["id", "decision"],
+      },
+      handler: ({ id, decision }) => post(`/social_posts/${id}/${decision === "send_back" ? "send_back" : "approve"}`),
+    },
+
+    {
+      name: "makerble_set_social_post_settings",
+      description:
+        "Get or change how Makerble's social posts are published, as at the top of Site Overview › Social posts. " +
+        "publish_mode once_approved (the default) publishes only approved posts; automatically publishes drafts " +
+        "too when their planned time comes. instagram_link_wording is what an Instagram post with a link must say " +
+        "(\"link in bio\" to start with). Send no fields to just read them. Makerble staff (System Access) only; " +
+        "only change them when the person you are helping asks.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          publish_mode: { type: "string", enum: ["once_approved", "automatically"] },
+          instagram_link_wording: { type: "string", description: "Up to 60 characters" },
+        },
+      },
+      handler: (p) => (Object.keys(p).length ? patch("/social_post_settings", p) : get("/social_post_settings")),
     },
 
     // ── Guidance Panels ───────────────────────────────────────────────────────
@@ -9046,8 +9948,11 @@ export function buildTools(api) {
         "Activity tracker behind it, plus section titles, its Shared Intervals (intervals) and, on a question " +
         "reworded or hidden in them, by_interval entries {interval, respondent, question or hide}, and its Display " +
         "If (display_if: [{question, answers}]) and Skip To (skip_to: [{answers, question}]) rules by question " +
-        "number, its Question Grids (question_grids: [{outcome_id, heading, questions}]) and its scoring " +
-        "({questions, verdicts: [{name, from, to}]}, when it is scored). A Metric returns metric_type, default_question, unit, " +
+        "number, its Question Grids (question_grids: [{outcome_id, heading, questions}]), its scoring " +
+        "({questions, verdicts: [{name, from, to}]}, when it is scored) and outcomes: each Outcome its Metrics are in, " +
+        "as {id, name, catch_all, other_metric_count, warning}. other_metric_count is how many other Metrics that " +
+        "Outcome adds to every Project using the Survey; warning is true when that is more than 5, or when the " +
+        "Outcome is a catch-all (e.g. 'Becoming Able') holding any other Metric. A Metric returns metric_type, default_question, unit, " +
         "list with choices, success_direction and Outcomes. A List returns its choices in order. A Contact Form " +
         "or Case Form returns its fields in order. An Impact Framework returns its Outcomes, Activity trackers " +
         "and Metrics by stage. A Toolkit returns the Surveys, Forms, Frameworks, Metrics and Ideas in it. " +
@@ -9240,9 +10145,12 @@ export function buildTools(api) {
         "Metrics can be given points (a reused Metric's points are shared by every Survey using it, so score a reused " +
         "Metric only if it already has points). The bands must cover every possible total with no gaps or overlaps. " +
         "Look for a published instrument with makerble_explore_surveys first. " +
+        "\nChoosing an Outcome: every Project using the Survey gets all the Metrics in its questions' Outcomes, so " +
+        "don't put a new Metric in a catch-all Outcome or one holding many Metrics this Survey doesn't ask about; " +
+        "make a right-sized Outcome with makerble_create_outcome instead. Check outcomes[].warning in the result. " +
         "\nReturns data: the Survey as makerble_get_library_item shows it (id, type 'survey', name, owner, " +
-        "intervals, question_grids with each grid's heading, scoring, questions in order with the item behind each and any " +
-        "by_interval, display_if and skip_to) and approved.",
+        "intervals, question_grids with each grid's heading, scoring, outcomes with each one's other_metric_count and " +
+        "warning, questions in order with the item behind each and any by_interval, display_if and skip_to) and approved.",
       inputSchema: {
         type: "object",
         properties: {
@@ -9315,8 +10223,10 @@ export function buildTools(api) {
         "the public library), and the user must manage each Project or be an Admin of its organisation. A closed " +
         "Project, or one whose Project Category doesn't allow other Surveys, can't take it. Every Project is " +
         "checked first, so if one is refused (404 or 422, naming it) none is added. A Project that already uses " +
-        "the Survey is left as it is. Returns data: survey_id, added_project_ids and existing_project_ids (those " +
-        "that already used it).",
+        "the Survey is left as it is. When the Survey has Shared Intervals (shared waves) in a Project's own " +
+        "organisation, shared waves are turned on automatically for that Project's survey campaign, including " +
+        "one that already used the Survey, so answers are recorded against those Intervals. Returns data: " +
+        "survey_id, added_project_ids and existing_project_ids (those that already used it).",
       inputSchema: {
         type: "object",
         properties: {
@@ -9346,7 +10256,8 @@ export function buildTools(api) {
         "Survey the user can't see, 403 for one they may not edit (e.g. another organisation's public Survey), " +
         "422 with the reason (e.g. 'Change 2: there is no question 5', a name the organisation already has, or " +
         "a new item with the same name as one they could reuse; send force: true only if none fits). Returns " +
-        "data: the Survey as makerble_get_library_item shows it, with its questions in their new order.",
+        "data: the Survey as makerble_get_library_item shows it, with its questions in their new order and outcomes " +
+        "saying how many other Metrics each Outcome adds to Projects using it (warning: true means choose a smaller Outcome).",
       inputSchema: {
         type: "object",
         properties: {
@@ -9529,15 +10440,32 @@ export function buildTools(api) {
         "can also have indicator_ids, existing Metrics: for a reused Outcome, the framework takes only those of " +
         "its Metrics (plus its new_metrics) instead of all of them, so projects using it aren't filled with " +
         "Metrics they don't need; for a new Outcome, those Metrics are linked to it as they are, not copied. " +
-        "Each must be a Metric you can see, and for a reused Outcome one of its own (404 otherwise). At most 50 " +
-        "entries and new Metrics together. Nothing is created unless everything is: an invalid entry creates " +
+        "Each must be a Metric you can see, and for a reused Outcome one of its own (404 otherwise). " +
+        "An entry can instead be a KPI tracker, in any of the five stages: cohort_tracker_id or new_cohort_tracker " +
+        "{name, description, criteria (Contact Filters, as makerble_create_cohort_tracker takes them), membership, " +
+        "result_type number or percentage, denominator members, enough_data or filtered} for a Cohort Tracker " +
+        "(counts contacts who meet criteria, e.g. 'Children attending 80% or more'); workflow_tracker_id or " +
+        "new_workflow_tracker {name, description, source, count_mode, settings, conditions, contact_criteria} for a " +
+        "Workflow Tracker (counts referrals, signposting, cases or time spent); or formula_tracker_id or " +
+        "new_formula_tracker {name, description, expression, display_format number or percentage, decimal_places, " +
+        "unit_label} for a Formula Tracker (sums, differences, percentages and rates of other trackers). A reused " +
+        "tracker must be the organisation's own (404 otherwise). A new Formula Tracker's expression is a list of " +
+        "tokens, as makerble_create_formula_tracker takes them; a token can also be {kind: 'tracker', entry: 2} to " +
+        "use another entry of this draft, so 'Total referrals = external + internal' or a percentage of two new " +
+        "trackers is made in one call. A formula that uses itself, directly or through other entries, is refused. " +
+        "To add filtered versions (a standard metric for a subgroup, counting records rather than contacts, e.g. " +
+        "'Session attendances by girls under 16'), give project_id and filtered_versions: the framework is added to " +
+        "that project, then each filtered version {entry (an Activity tracker entry, or with new_metric the nth new " +
+        "Metric of an Outcome entry) or parent_type Change or Indicator and parent_id, display_name, " +
+        "response_criteria, contact_criteria, column} is made there. At most 50 entries, new Metrics and filtered " +
+        "versions together. Nothing is created unless everything is: an invalid entry creates " +
         "nothing and the error names it ('Entry 2: ...'). If a new tracker, Outcome, Metric or List has the " +
         "same or a near-identical name to one in the organisation or the public library, nothing is created " +
         "and you get a 409 error listing the duplicates with the entry number each belongs to: reuse them, or " +
         "call again with force: true only if none fits. It stays private to the organisation unless you are " +
         "Makerble staff and send approved: true. Returns data: the framework as makerble_get_library_item " +
-        "shows it (id, type 'impact_framework', name, owner, stages with their Activity trackers and " +
-        "Outcomes) and approved.",
+        "shows it (id, type 'impact_framework', name, owner, stages with their Activity trackers, " +
+        "Outcomes and other trackers) and approved.",
       inputSchema: {
         type: "object",
         properties: {
@@ -9549,7 +10477,8 @@ export function buildTools(api) {
           department: { type: "string", description: "Optional cause area (Department) name" },
           entries: {
             type: "array",
-            description: "In order. Each has a stage and exactly one of activity_tracker_id, new_activity_tracker, outcome_id or new_outcome",
+            description: "In order. Each has a stage and exactly one of activity_tracker_id, new_activity_tracker, outcome_id, new_outcome, " +
+              "cohort_tracker_id, new_cohort_tracker, workflow_tracker_id, new_workflow_tracker, formula_tracker_id or new_formula_tracker",
             items: {
               type: "object",
               properties: {
@@ -9599,8 +10528,75 @@ export function buildTools(api) {
                   items: { type: "number" },
                   description: "Outcome entries only: existing Metrics (Indicators). For outcome_id, only these of its Metrics are taken; for new_outcome, they are linked to it",
                 },
+                cohort_tracker_id: { type: "number", description: "Reuse this Cohort Tracker of the organisation" },
+                new_cohort_tracker: {
+                  type: "object",
+                  description: "A new Cohort Tracker: counts the contacts who meet criteria",
+                  properties: {
+                    name: { type: "string", description: "e.g. 'Children attending 80% or more'" },
+                    description: { type: "string" },
+                    criteria: { type: "object", description: "Contact Filters criteria, as makerble_create_cohort_tracker takes them" },
+                    membership: { type: "string", description: "Which members of the project or album count, as makerble_create_cohort_tracker takes it" },
+                    result_type: { type: "string", enum: ["number", "percentage"] },
+                    denominator: { type: "string", enum: ["members", "enough_data", "filtered"], description: "Percentage only: what it is out of. Prefer enough_data (Contacts with enough data) when measuring improvement or attendance" },
+                    denominator_criteria: { type: "object", description: "denominator filtered only: Contact Filters criteria for the contacts it is out of" },
+                  },
+                  required: ["name"],
+                },
+                workflow_tracker_id: { type: "number", description: "Reuse this Workflow Tracker of the organisation" },
+                new_workflow_tracker: {
+                  type: "object",
+                  description: "A new Workflow Tracker: counts records such as referrals, signposting, cases or time spent",
+                  properties: {
+                    name: { type: "string", description: "e.g. 'Referrals completed'" },
+                    description: { type: "string" },
+                    source: { type: "string", description: "What it counts, as makerble_create_workflow_tracker takes it, e.g. 'signpostings' or 'internal_referrals'" },
+                    count_mode: { type: "string", enum: ["items", "contacts"] },
+                    settings: { type: "object", description: "The source's settings, as makerble_create_workflow_tracker takes them" },
+                    conditions: { type: "array", items: { type: "object" }, description: "Several sources, each {source, count_mode, settings}, instead of source" },
+                    contact_criteria: { type: "object", description: "Only count contacts who meet these Contact Filters criteria" },
+                  },
+                  required: ["name"],
+                },
+                formula_tracker_id: { type: "number", description: "Reuse this Formula Tracker of the organisation" },
+                new_formula_tracker: {
+                  type: "object",
+                  description: "A new Formula Tracker: worked out from other trackers with + - * / and numbers",
+                  properties: {
+                    name: { type: "string", description: "e.g. 'Total referrals'" },
+                    description: { type: "string" },
+                    expression: {
+                      type: "array",
+                      description: "Tokens in order: {kind: 'tracker', type, id} for one of the organisation's trackers, {kind: 'tracker', entry} for another entry of this draft by its number, {kind: 'operator', value: '+', '-', '*' or '/'}, {kind: 'number', value}, {kind: 'open'} and {kind: 'close'}",
+                      items: { type: "object" },
+                    },
+                    display_format: { type: "string", enum: ["number", "percentage"] },
+                    decimal_places: { type: "number", description: "0 to 3" },
+                    unit_label: { type: "string", description: "e.g. 'h per child'" },
+                  },
+                  required: ["name", "expression"],
+                },
               },
               required: ["stage"],
+            },
+          },
+          project_id: { type: "number", description: "With filtered_versions: the organisation's project to add the framework and its filtered versions to" },
+          filtered_versions: {
+            type: "array",
+            description: "Filtered versions to make on project_id once the framework is added to it: a metric for a subgroup, counting records, e.g. 'Session attendances by girls under 16'",
+            items: {
+              type: "object",
+              properties: {
+                entry: { type: "number", description: "The entry number of an Activity tracker in this draft, or with new_metric of an Outcome entry" },
+                new_metric: { type: "number", description: "With entry: the nth (from 1) of that Outcome entry's new_metrics" },
+                parent_type: { type: "string", enum: ["Change", "Indicator"], description: "Instead of entry: an existing metric that will be on the project" },
+                parent_id: { type: "number" },
+                display_name: { type: "string", description: "e.g. 'Session attendances — girls under 16'" },
+                response_criteria: { type: "object", description: "Filter responses by, as makerble_create_filtered_metric takes it" },
+                contact_criteria: { type: "object", description: "Contact Filters criteria for the contacts whose records count" },
+                column: { type: "string", enum: ["activities", "engagement", "potential", "behaviour", "growth"], description: "Optional column for an Activity tracker's filtered version" },
+              },
+              required: ["display_name"],
             },
           },
           approved: { type: "boolean", description: "Makerble staff only: share it in the public library and approve its new items" },
@@ -9925,7 +10921,7 @@ export function buildTools(api) {
         "for a funder' or 'a quarterly update for our trustees'. Filter by recipient, i.e. who it's for (funder, " +
         "trustees, local_authority: a commissioner or contract, corporate_partner, internal), theme " +
         "(children_and_young_people, community, employment, governance, health_and_wellbeing, volunteering) and " +
-        "output, the answer formats its questions ask for (narrative, number, chart). Several options in one " +
+        "output, the answer formats its questions ask for (narrative, number, chart, table). Several options in one " +
         "filter match any of them; different filters must all match. Returns a page of Report Templates, each " +
         "with id, slug, name, description, recipient, theme, question_count, answer_formats, shared_by, " +
         "libraries_count (how many organisations have it in their library), yours and in_your_library, plus " +
@@ -9937,7 +10933,7 @@ export function buildTools(api) {
           query: { type: "string", description: "Words in the name or description, or who it's for or its theme, e.g. 'end of grant'" },
           recipient: { type: "array", items: { type: "string", enum: ["funder", "trustees", "local_authority", "corporate_partner", "internal"] }, description: "Who it's for" },
           theme: { type: "array", items: { type: "string", enum: ["children_and_young_people", "community", "employment", "governance", "health_and_wellbeing", "volunteering"] } },
-          output: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart"] }, description: "Answer formats any of its questions ask for" },
+          output: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart", "table"] }, description: "Answer formats any of its questions ask for" },
           sort: { type: "string", enum: ["added", "new", "az"], description: "added (in the most organisations' libraries first, the default), new or az" },
           page: { type: "number" },
           per_page: { type: "number", description: "Report Templates per page (default 10, max 200)" },
@@ -9951,7 +10947,7 @@ export function buildTools(api) {
       description:
         "Preview one ImpactStore Report Template from makerble_explore_report_templates, as its Preview panel on " +
         "Explore Report Templates shows it: the same fields plus questions, each with its title and the answer " +
-        "formats it asks for (narrative, number, chart), in order. Use it to check a template asks what the " +
+        "formats it asks for (narrative, number, chart, table), in order. Use it to check a template asks what the " +
         "user's funder or board needs before suggesting it. The user adds it to their organisation's library " +
         "in Makerble with Add to your library on Explore Report Templates. Returns 404 for a Report Template " +
         "that isn't in the ImpactStore.",
@@ -9963,6 +10959,473 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/explore/report_templates/${id}`),
+    },
+
+    // ── Report Templates and Report answers (CP-9390) ─────────────────────────
+    {
+      name: "makerble_list_report_templates",
+      description:
+        "List the Report Templates an organisation can use in Makerble ReportMaker: its own and those in its " +
+        "library. A Report Template is the list of questions a report (to a funder, trustees, a commissioner) " +
+        "has to answer. Use it to find a template's id before reading or changing it, or before writing a " +
+        "Report's answers. Returns the list envelope {page, page_size, page_count, total_count, data}; each " +
+        "template has id, charity_id, name, description, recipient_type, theme, created_for_report_id (set when " +
+        "ReportMaker saved the template for one Report, so the next report to the same recipient can reuse it; " +
+        "Manage Report Templates shows those only under its Made for a single report filter), updated_at and questions, each " +
+        "with id, question_title, guidance_notes, nuance, position, expected_output_types (narrative, number, " +
+        "chart, table, makerble_data) and output_settings (see makerble_save_report_template). Requires someone who can see " +
+        "Report Templates in the Organisation (charity).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID" },
+          made_for_single_report: {
+            type: "boolean",
+            description: "true for only the templates made for a single report, false to leave them out. Leave it out for every template",
+          },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Templates per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only templates changed after it" },
+        },
+        required: ["charity_id"],
+      },
+      handler: (p) => get("/report_templates", p),
+    },
+
+    {
+      name: "makerble_get_report_template",
+      description:
+        "Read one Report Template with its questions, in order, each with its Expected Outputs and their " +
+        "output_settings: a Narrative's word_limit, a Table's columns, row_mode and fixed_row_labels, and a " +
+        "Makerble data block's preset and settings (makerble_data). Use it " +
+        "to see what a Report must answer, and in what shape, before writing its answers with " +
+        "makerble_update_report_answer. Returns 404 for a template the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Report Template ID" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/report_templates/${id}`),
+    },
+
+    {
+      name: "makerble_save_report_template",
+      description:
+        "Create a Report Template, or change one (pass id), the same as the Create/Edit Report Template page. " +
+        "Each question has a question_title, optional guidance_notes (what the recipient asked for) and nuance " +
+        "(things to bear in mind), and expected_output_types: any of narrative, number, chart, table and " +
+        "makerble_data. makerble_data is a Makerble data block: figures each Report fills from its own data " +
+        "(its timeframe, projects and albums, and Exclusive Focus) instead of someone typing them in. Choose " +
+        "the preset with makerble_list_report_data_presets, matching a requirement's answer shapes, and set " +
+        "output_settings.makerble_data: {preset, display, and the preset's settings}, e.g. {preset: " +
+        "'target_vs_actual', display: 'table', metrics: ['Change:12', {type: 'CohortTracker', id: 4}]}. Metrics " +
+        "(trackers) are 'Type:id' with type Change, Indicator, CohortTracker, WorkflowTracker, FilteredMetric " +
+        "or FormulaTracker. For a group of people, e.g. 'young women in work', choose a filtered version " +
+        "(FilteredMetric) or a Cohort Tracker that already has that filter: a Report's Exclusive Focus can't " +
+        "give Cohort, Workflow or Formula Tracker figures. Pair makerble_data with narrative when the " +
+        "recipient also wants commentary. " +
+        "output_settings holds each output's settings: word_limit (a whole number) for a narrative the " +
+        "recipient limits, e.g. 'max 250 words'; and for a table, table: {columns: [{heading, type: text|number}], " +
+        "row_mode: reporter_adds|fixed, fixed_row_labels: [...]}. Use a table for KPIs against targets, results " +
+        "per pilot or a logic model. With row_mode fixed, every Report has one row per label and the first " +
+        "column holds the labels. Questions are saved in the order given. When changing a template, give each " +
+        "existing question's id (from makerble_get_report_template) or it is added as a new question, and " +
+        "{id, _destroy: true} removes one; sending questions only adds or changes those listed. Returns the " +
+        "saved template; a problem comes back as errors, e.g. 'Question 1: Table needs at least one column'. " +
+        "Creating requires someone who can see Report Templates in the Organisation; changing requires its " +
+        "creator or an Organisation Admin, and is refused once the template is approved for the ImpactStore.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Report Template to change; leave out to create one" },
+          charity_id: { type: "number", description: "The Organisation (charity) ID, when creating" },
+          name: { type: "string" },
+          description: { type: "string", description: "Who the report is for and when it's used" },
+          recipient_type: { type: "string", enum: ["funder", "trustees", "local_authority", "corporate_partner", "internal"] },
+          theme: { type: "string", enum: ["children_and_young_people", "community", "employment", "governance", "health_and_wellbeing", "volunteering"] },
+          questions: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number", description: "An existing question's ID, to change it" },
+                question_title: { type: "string" },
+                guidance_notes: { type: "string" },
+                nuance: { type: "string" },
+                expected_output_types: { type: "array", items: { type: "string", enum: ["narrative", "number", "chart", "table", "makerble_data"] } },
+                output_settings: {
+                  type: "object",
+                  properties: {
+                    word_limit: { type: "number", description: "Narrative word limit; leave out for none" },
+                    table: {
+                      type: "object",
+                      properties: {
+                        columns: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: { heading: { type: "string" }, type: { type: "string", enum: ["text", "number"] } },
+                            required: ["heading"],
+                          },
+                        },
+                        row_mode: { type: "string", enum: ["reporter_adds", "fixed"], description: "Default reporter_adds" },
+                        fixed_row_labels: { type: "array", items: { type: "string" }, description: "One per row, for row_mode fixed" },
+                      },
+                    },
+                    makerble_data: {
+                      type: "object",
+                      description: "The Makerble data block, for makerble_data. See makerble_list_report_data_presets for each preset's settings.",
+                      properties: {
+                        preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"] },
+                        display: { type: "string", enum: ["table", "bar_chart", "pie_chart", "line_chart", "figures"], description: "One the preset allows; default its first" },
+                        metrics: {
+                          type: "array",
+                          description: "Target vs actual (1 to 20) and Key figures (1 to 6): metrics as 'Type:id' or {type, id}",
+                          items: { anyOf: [{ type: "string" }, { type: "object", properties: { type: { type: "string" }, id: { type: "number" } } }] },
+                        },
+                        thresholds: {
+                          type: "object",
+                          description: "Target vs actual: % of target for On track (default 100) and Close (default 75)",
+                          properties: { on_track: { type: "number" }, close: { type: "number" } },
+                        },
+                        breakdown_by: { type: "string", description: "Contact breakdown: 'age_band' or a Bio form Dropdown field's ID" },
+                        second_breakdown_by: { type: "string", description: "Contact breakdown: optional second field to split by" },
+                        tracker_id: { type: "number", description: "Distance travelled: a Choice metric (Indicator) with a success direction" },
+                        group_by: { type: "string", enum: ["total", "month"], description: "Sessions and attendance: default total" },
+                      },
+                    },
+                  },
+                },
+                _destroy: { type: "boolean", description: "true with id removes the question" },
+              },
+            },
+          },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/report_templates/${id}`, body) : post("/report_templates", body)),
+    },
+
+    // ── Reporting Cycles: a series of reports owed to one recipient (CP-8227) ──
+    {
+      name: "makerble_list_reporting_cycles",
+      description:
+        "List Reporting Cycles in Makerble ReportMaker. A Reporting Cycle is a series of reports owed to one " +
+        "recipient (e.g. 'quarterly to Comic Relief'), each Deadline saying which Report Template, which projects " +
+        "and albums, which timeframe and when it is due. Use it to check whether a cycle already exists before " +
+        "setting one up, or to find a cycle's id. A Charity Editor (Organisation Admin) sees every cycle of the " +
+        "Organisation; anyone else sees only the cycles they are an Editor or Reporter of. Returns the list envelope " +
+        "{page, page_size, page_count, total_count, data}; each cycle has id, charity_id, name, recipient, editor_ids, " +
+        "reporter_ids, deadline_count, next_deadline {id, name, submission_deadline} and updated_at. Use " +
+        "makerble_get_reporting_cycle for its Deadlines.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID; leave out for every Organisation the user belongs to" },
+          q: { type: "string", description: "Words in the name or the recipient" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Cycles per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only cycles changed after it" },
+        },
+      },
+      handler: (p) => get("/reporting_cycles", p),
+    },
+
+    {
+      name: "makerble_get_reporting_cycle",
+      description:
+        "Read one Reporting Cycle: its name, recipient, reporting_guidance, nuance, editors and reporters " +
+        "({id, name}), and its deadlines in due order. Each Deadline (the report owed) has id, name, report_template " +
+        "{id, name}, timeframe_from, timeframe_to, submission_deadline, projects and albums (its Work to include, " +
+        "each {id, name}), exclusive_focus_filter_data (the Contact filters the report is limited to), " +
+        "reporting_guidance, nuance, editors and reporters. Use the Deadline ids to change or remove Deadlines with " +
+        "makerble_save_reporting_cycle. Returns 404 for a cycle the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Reporting Cycle ID" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/reporting_cycles/${id}`),
+    },
+
+    {
+      name: "makerble_save_reporting_cycle",
+      description:
+        "Create a Reporting Cycle, or change one (pass id), the same as the Create/Edit Reporting Cycle page. A " +
+        "Reporting Cycle is a series of reports owed to one recipient, each Deadline saying which Report Template " +
+        "(from makerble_list_report_templates), which projects and albums (project_ids, album_ids), which timeframe " +
+        "(timeframe_from to timeframe_to, YYYY-MM-DD) and when it is due (submission_deadline). Give every Deadline " +
+        "explicit dates: for 'quarterly' write out each quarter. editor_ids and reporter_ids are user ids of " +
+        "colleagues in the Organisation (makerble_list_users); when given they replace the current list, and when " +
+        "left out they stay as they are. When changing a cycle, give an existing Deadline's id (from " +
+        "makerble_get_reporting_cycle) to change it, or it is added as a new Deadline, and {id, _destroy: true} " +
+        "removes one; Deadlines not listed are kept. Every id must belong to the Organisation: people from " +
+        "elsewhere, another Organisation's projects or albums, or a Report Template it can't use are refused. " +
+        "Returns the saved cycle as makerble_get_reporting_cycle does; a problem comes back as errors, e.g. " +
+        "'Deadline \"Q1\": Timeframe from must be on or before timeframe to'. Creating requires a Charity Editor " +
+        "(Organisation Admin); changing requires a Charity Editor or an Editor of the cycle. Deleting is only on " +
+        "the Reporting Cycle's page.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Reporting Cycle to change; leave out to create one" },
+          charity_id: { type: "number", description: "The Organisation (charity) ID, when creating" },
+          name: { type: "string", description: "e.g. 'Comic Relief 2027'" },
+          recipient: { type: "string", description: "Who the reports go to, e.g. 'Comic Relief'" },
+          reporting_guidance: { type: "string", description: "What the recipient asks every report to cover" },
+          nuance: { type: "string", description: "What the people writing the reports should bear in mind" },
+          editor_ids: { type: "array", items: { type: "number" }, description: "Colleagues who may change the cycle" },
+          reporter_ids: { type: "array", items: { type: "number" }, description: "Colleagues who contribute to its reports" },
+          deadlines: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number", description: "An existing Deadline's ID, to change or remove it" },
+                name: { type: "string", description: "e.g. 'Q1 2027 report'" },
+                report_template_id: { type: "number" },
+                timeframe_from: { type: "string", description: "YYYY-MM-DD, the first day the report covers" },
+                timeframe_to: { type: "string", description: "YYYY-MM-DD, on or after timeframe_from" },
+                submission_deadline: { type: "string", description: "YYYY-MM-DD, when the report is due" },
+                project_ids: { type: "array", items: { type: "number" }, description: "Work to include: projects" },
+                album_ids: { type: "array", items: { type: "number" }, description: "Work to include: albums" },
+                exclusive_focus_filter_data: { type: "object", description: "Exclusive Focus: the Contact filters the report is limited to" },
+                reporting_guidance: { type: "string" },
+                nuance: { type: "string" },
+                editor_ids: { type: "array", items: { type: "number" } },
+                reporter_ids: { type: "array", items: { type: "number" } },
+                _destroy: { type: "boolean", description: "true with id removes the Deadline" },
+              },
+            },
+          },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/reporting_cycles/${id}`, body) : post("/reporting_cycles", body)),
+    },
+
+    // ── Requirement Sets: a funder's reporting requirements (CP-9404) ───────────
+    {
+      name: "makerble_list_requirement_sets",
+      description:
+        "List Requirement Sets: a funder's reporting requirements for a programme, and the metrics that answer " +
+        "each. A Requirement Set belongs to one recipient (the funder, e.g. 'Comic Relief') and covers one or " +
+        "more albums (programmes, i.e. groups of projects) and/or projects. Each Requirement is one thing the " +
+        "funder asks for, e.g. 'KPI 3: number of young people completing the programme', linked to the metrics " +
+        "(trackers) that answer it; a Requirement with no metrics is 'Not covered'. Use it before writing a " +
+        "report or building a framework, to recall what a funder asked for and which metrics already answer it. " +
+        "Two ways to call it: with charity_id (optionally filtered by recipient, project_id or album_id) it " +
+        "returns the list envelope {page, page_size, page_count, total_count, data}; with report_id it returns " +
+        "the sets that apply to that Report (by its recipient and its projects and albums) as {recipient, " +
+        "match, conflicting, requirement_sets}, where match is exact (scoped to exactly the report's work), " +
+        "narrowest (the narrowest set containing it), candidates (sets only partly overlapping; ask which " +
+        "applies) or none, and conflicting: true means two sets qualify equally, so show both and ask rather " +
+        "than picking. Each set has id, name, recipient, source_name, source_url, project_ids, album_ids, " +
+        "requirements_count, covered_count and requirements (id, reference, wording, answer_shape, " +
+        "answer_format, answer_preset, recommended_source, word_limit, covered, metrics [{type, id, name}]). " +
+        "Requires someone who can see Report Templates in the Organisation (charity).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID; required unless report_id is given" },
+          report_id: { type: "number", description: "A Report's ID: return the sets that apply to it instead of a list" },
+          recipient: { type: "string", description: "Only sets for this recipient (case and surrounding spaces ignored)" },
+          project_id: { type: "number", description: "Only sets covering this project, directly or through an album" },
+          album_id: { type: "number", description: "Only sets covering this album" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Sets per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only sets changed after it" },
+        },
+      },
+      handler: ({ report_id, ...params }) => (report_id ? get(`/reports/${report_id}/requirements`) : get("/requirement_sets", params)),
+    },
+
+    {
+      name: "makerble_get_requirement_set",
+      description:
+        "Read one Requirement Set: a funder's reporting requirements for a programme (albums and/or projects), " +
+        "in order, each with the metrics (trackers) that answer it, or covered: false when none does yet. Use " +
+        "it to see which requirements still need a metric, or to get requirement ids before changing them with " +
+        "makerble_save_requirement_set. Returns 404 for a set the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Requirement Set ID" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/requirement_sets/${id}`),
+    },
+
+    {
+      name: "makerble_save_requirement_set",
+      description:
+        "Create a Requirement Set (a funder's reporting requirements for a programme, and the metrics that " +
+        "answer each), change one (pass id), or delete one (id and delete: true). Use it when a funder's grant " +
+        "agreement, monitoring form or guidance lists what they want reported, so the requirements are kept " +
+        "and can be found again for every report to that funder. Workflow: (1) find the albums or projects the " +
+        "funding covers (makerble_list_albums, makerble_list_projects); (2) for each requirement, find a metric " +
+        "that answers it (makerble_list_indicators, makerble_list_cohort_trackers, makerble_list_filtered_metrics, " +
+        "and so on). For a group of people, e.g. 'young women in work', link a filtered version (FilteredMetric) " +
+        "or a Cohort Tracker that already has that filter, not a broader metric. Leave metrics empty when none " +
+        "exists yet: the requirement then shows as 'Not covered'. (3) Save. The scope is project_ids and/or " +
+        "album_ids (at least one), all the organisation's and ones the user can view; giving either replaces " +
+        "the whole scope. requirements, when given, is the full list in order: give an existing requirement's " +
+        "id (from makerble_get_requirement_set) to keep and change it, and any left out are removed. metrics on " +
+        "a requirement, when given, replaces its links: [{type, id}] with type Change, Indicator, CohortTracker, " +
+        "WorkflowTracker, FormulaTracker or FilteredMetric, all the organisation's. answer_shape is one of count, " +
+        "sum, average, ratio (e.g. % of target), share_meeting_threshold (share of Contacts meeting a " +
+        "condition), change_over_time, breakdown or quote. Returns the saved set; a problem comes back as " +
+        "errors, e.g. \"KPI 2: Answer shape is not included in the list\". Creating requires someone who can see " +
+        "Report Templates in the Organisation; changing or deleting requires its creator or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Requirement Set to change or delete; leave out to create one" },
+          delete: { type: "boolean", description: "true with id deletes the set and its requirements" },
+          charity_id: { type: "number", description: "The Organisation (charity) ID, when creating" },
+          name: { type: "string", description: "e.g. 'Comic Relief 2027 grant'" },
+          recipient: { type: "string", description: "Who the requirements are for, e.g. 'Comic Relief'; reports to this recipient find the set" },
+          source_name: { type: "string", description: "The document the requirements came from, e.g. 'Grant agreement'" },
+          source_url: { type: "string", description: "Link to the original document (http or https)" },
+          reporting_cycle_id: { type: "number", description: "Optional Reporting Cycle these requirements belong to" },
+          project_ids: { type: "array", items: { type: "number" } },
+          album_ids: { type: "array", items: { type: "number" } },
+          requirements: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number", description: "An existing requirement's ID, to keep and change it" },
+                reference: { type: "string", description: "The funder's reference, e.g. 'KPI 3'" },
+                wording: { type: "string", description: "The funder's own words" },
+                answer_shape: { type: "string", enum: ["count", "sum", "average", "ratio", "share_meeting_threshold", "change_over_time", "breakdown", "quote"] },
+                answer_format: { type: "string", enum: ["narrative", "number", "table", "makerble_data"] },
+                answer_preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"], description: "The Makerble data preset, for makerble_data" },
+                recommended_source: {
+                  type: "object",
+                  description:
+                    "Where the answer comes from: kind is preset (a Makerble data block), tracker (an existing tracker in a data " +
+                    "block), new_tracker (a tracker still to be made), tool (a ReportMaker read tool) or stories (worked out from " +
+                    "Stories, the last resort), e.g. {kind: 'tracker', key: 'CohortTracker', label: \"From the Cohort Tracker 'Attending 80% or more'\"}",
+                },
+                word_limit: { type: "number", description: "The funder's word limit, if any" },
+                metrics: {
+                  type: "array",
+                  items: { type: "object", properties: { type: { type: "string" }, id: { type: "number" } }, required: ["type", "id"] },
+                },
+              },
+              required: ["wording"],
+            },
+          },
+        },
+      },
+      handler: ({ id, delete: remove, ...body }) => {
+        if (id && remove) return del(`/requirement_sets/${id}`);
+        return id ? patch(`/requirement_sets/${id}`, body) : post("/requirement_sets", body);
+      },
+    },
+
+    {
+      name: "makerble_list_report_answers",
+      description:
+        "List a Report's answers (Report Contents), one per question of its Report Template, answered or not, " +
+        "in the template's order. Use it to see what has been written and what is still empty. Each answer has " +
+        "question_id, question_title, expected_output_types, output_settings, narrative_content (HTML), " +
+        "number_content, word_count, words_over_limit (null when within the word limit), table_columns, " +
+        "table_rows, table_changed_in_template, ai_status (whether Makerble ReportMaker is writing it) and " +
+        "data_gaps. A question with a Makerble data block also has data_status (empty, queued, filling, filled " +
+        "or failed), data_block (its frozen figures: columns, rows, notes, missing_metrics and chart, or error), " +
+        "data_taken_at, data_scope, data_scope_changed (the Report's timeframe, projects or focus changed since " +
+        "the figures were taken), data_settings (this Report's own metrics) and written_against_data_at (the " +
+        "figures the Narrative was written against). Quote a block's figures exactly; don't work them out " +
+        "again. Returns the list envelope. Returns 404 for a Report the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number", description: "The Report ID, e.g. from its page in Makerble" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Answers per page (default 10, max 200)" },
+        },
+        required: ["report_id"],
+      },
+      handler: ({ report_id, ...params }) => get(`/reports/${report_id}/contents`, params),
+    },
+
+    {
+      name: "makerble_get_report_answer",
+      description:
+        "Read a Report's answer to one question (a Report Content), with the same fields as " +
+        "makerble_list_report_answers.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question's ID" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id }) => get(`/reports/${report_id}/contents/${question_id}`),
+    },
+
+    {
+      name: "makerble_update_report_answer",
+      description:
+        "Write a Report's answer to one question (a Report Content), as Write the Content does: " +
+        "narrative_content (HTML, e.g. '<div>We supported 40 families.</div>'), number_content, and for a " +
+        "question expecting a table, table_rows: one array of cells per row, in the order of the template's " +
+        "columns. table_rows replaces the whole table. Cells beyond the columns are dropped, empty rows are " +
+        "dropped, a cell in a Number column must be a number, and with fixed rows the first cell of each row is " +
+        "the template's label whatever you send. Keep a narrative within its word_limit: words_over_limit in " +
+        "the reply says how far over it is. Workflow: makerble_get_report_template (or " +
+        "makerble_list_report_answers) to see each question's columns and limits, then this tool per question. " +
+        "Requires a Report Editor, a Report Reporter or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question's ID" },
+          narrative_content: { type: "string" },
+          number_content: { type: "number" },
+          table_rows: { type: "array", items: { type: "array", items: { type: ["string", "number", "null"] } } },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...body }) => patch(`/reports/${report_id}/contents/${question_id}`, body),
+    },
+
+    // ── Makerble data blocks (CP-9391) ────────────────────────────────────────
+    {
+      name: "makerble_list_report_data_presets",
+      description:
+        "List what a Makerble data block in a Report Template can show: Target vs actual, Key figures, Contact " +
+        "breakdown (Contacts by age band or a Dropdown), Distance travelled (improved, same, worse on a Choice " +
+        "metric) and Sessions and attendance. Each preset has its settings, the displays it allows, an " +
+        "'answers questions like' description, and answer_shapes from the shared list (count, sum, average, " +
+        "ratio, share_meeting_threshold, change_over_time, breakdown, quote). Use the answer shapes to match a " +
+        "funder's requirement to a preset, then the description to choose between presets that match, before " +
+        "makerble_save_report_template. Returns the list envelope plus answer_shapes, the full shape list.",
+      inputSchema: { type: "object", properties: {} },
+      handler: () => get("/report_data_presets"),
+    },
+
+    {
+      name: "makerble_refresh_report_data",
+      description:
+        "Fill or refresh a Makerble data block on a Report (Fill from data / Refresh from data on Write the " +
+        "Content). The figures are taken in the background from the Report's timeframe, projects and albums, and " +
+        "Exclusive Focus, and stay frozen until refreshed again, so ask before refreshing a Report that may " +
+        "already have been sent. Answers 202 with the answer in data_status queued; read it again with " +
+        "makerble_get_report_answer until data_status is filled (or failed, with data_block.error). Pass metrics " +
+        "('Type:id') to choose this Report's own metrics when its template names metrics the organisation " +
+        "doesn't have (data_block.missing_metrics); the template is left as it is. Requires a Report Editor, a " +
+        "Report Reporter or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question with the Makerble data block" },
+          metrics: { type: "array", items: { type: "string" }, description: "Optional: this Report's own metrics, e.g. ['Change:12']" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...body }) => post(`/reports/${report_id}/contents/${question_id}/refresh_data`, body),
     },
 
     // ── Explore Dropdowns (CP-8870) ───────────────────────────────────────────
@@ -10344,6 +11807,76 @@ export function buildTools(api) {
       handler: ({ id }) => get(`/explore/ideas/${id}`),
     },
 
+    // ── Makerble Experts (CP-5839, CP-8999) ───────────────────────────────────
+    {
+      name: "makerble_list_experts",
+      description:
+        "Find a Makerble Expert who could help the user's organisation, as the Explore Experts page lists them. A " +
+        "Makerble Expert is a consultancy or freelancer the Makerble team has reviewed and listed in the Makerble " +
+        "ImpactStore to help organisations with impact measurement, evaluation, integrations and setting up " +
+        "Makerble. Use it when the user asks who could help them, e.g. 'an evaluator who knows the Youth " +
+        "Employability Toolkit' or 'someone to set up Makerble for us'. Filter by service (theory_of_change, " +
+        "choosing_measures, survey_design, setup_and_migration, integrations, independent_evaluation, interviews, " +
+        "analysis_and_reporting, staff_training), level (certified: Makerble Certified Implementer, whose people " +
+        "have completed Makerble's implementation training; expert: Makerble Expert), toolkit (Toolkit ids, e.g. " +
+        "from makerble_list_toolkits) and works ('remotely', or 'in_person_<region>' keys listed in the facets). " +
+        "Several options in one filter match any of them; different filters must all match. The default sort, " +
+        "match, puts first the Experts who know a Toolkit the user's organisation uses, then the most recently " +
+        "active; active and az are the others. Returns a page of Experts, each with id, name, level, headline, " +
+        "how_they_work, services, toolkits, matching_toolkit (a Toolkit they know that the user's organisation " +
+        "uses, or null), taking_introductions (false while Paused) and profile_url (the Expert profile page to " +
+        "share with the user), plus facets: each filter option with how many Experts it would return. Then call " +
+        "makerble_get_expert for one Expert's full profile. There are no ratings and no paid placement. The user " +
+        "requests an introduction in Makerble, from the Expert's card or profile.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Words in the Expert's name, headline or bio, e.g. 'evaluation'" },
+          service: {
+            type: "array",
+            items: {
+              type: "string",
+              enum: ["theory_of_change", "choosing_measures", "survey_design", "setup_and_migration", "integrations",
+                     "independent_evaluation", "interviews", "analysis_and_reporting", "staff_training"],
+            },
+          },
+          level: { type: "array", items: { type: "string", enum: ["certified", "expert"] } },
+          toolkit: { type: "array", items: { type: "string" }, description: "Toolkit ids the Expert knows, e.g. ['5']" },
+          works: { type: "array", items: { type: "string" }, description: "'remotely', or 'in_person_<region>' keys from the facets" },
+          chip: { type: "string", enum: ["Evaluation", "Makerble setup", "Theory of Change", "IT and integrations"], description: "One of the page's Popular chips" },
+          sort: { type: "string", enum: ["match", "active", "az"], description: "match (best match for the user's organisation, the default), active (most recently active) or az" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Experts per page (default 10, max 200)" },
+        },
+      },
+      handler: (p) => get("/experts", p),
+    },
+
+    {
+      name: "makerble_get_expert",
+      description:
+        "Read a Makerble Expert's public profile. A Makerble Expert is a consultancy or freelancer the Makerble " +
+        "team has reviewed and listed in the Makerble ImpactStore to help organisations with impact measurement, " +
+        "evaluation and setting up Makerble. Use it when the user asks who could help them, or what a particular " +
+        "Expert offers, before suggesting they request an introduction in Makerble. Returns the Expert's " +
+        "organisation name, level ('Certified Implementer' when one of its people holds a current Makerble " +
+        "implementation certification, otherwise 'Makerble Expert'), headline, bio, how_they_work (remotely, in " +
+        "person in named places, or both), services with descriptions in the Expert's own words, certified_people " +
+        "(name and certified_until), their newest Ideas (Tips; read one with makerble_get_explore_idea), the " +
+        "Toolkits they know (read one with makerble_get_toolkit), website, typical_project_size, reviewed_on (when " +
+        "the Makerble team listed them), profile_url (the Expert profile page to share with the user) and " +
+        "taking_introductions (false while the Expert is Paused). Returns 404 for an Expert that is Removed, " +
+        "Declined or not yet listed.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "The Expert's id, e.g. '12', or the id with the organisation's name from a profile URL, e.g. '12-ellison-associates'" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/experts/${encodeURIComponent(id)}`),
+    },
+
     // ── Explore Metrics (CP-8870) ─────────────────────────────────────────────
     {
       name: "makerble_explore_metrics",
@@ -10612,6 +12145,39 @@ export function buildTools(api) {
       handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/age_band_counts`, params),
     },
 
+    // ── Households (CP-9067) ──────────────────────────────────────────────────
+    {
+      name: "makerble_count_households",
+      description:
+        "Count the households (families) an Organisation's Contacts (Beneficiaries) are in, and what those households " +
+        "are made up of: the households panel on Manage Contacts. Use it to answer 'how many families did we work " +
+        "with this quarter' or 'how many single-parent families are in this project'. " +
+        "\nA household is a group of Contacts linked, directly or through other Contacts, by Relationships in " +
+        "Relationship Categories that count as a household (see makerble_list_relationship_categories, " +
+        "counts_as_household; set it with makerble_update_relationship_category). If no category counts, every count is 0. " +
+        "\nGive filter_data (the same filters as Manage Contacts, e.g. { created_at_from: '01/01/2026 - 31/03/2026' } " +
+        "for Contacts added in a date range, or { stories_created_at_from: '01/01/2026 - 31/03/2026' } for Contacts with " +
+        "activity in that range; dates are dd/mm/yyyy, never ISO) or project_id to count only those Contacts' households. A household counts when at " +
+        "least one of its members matches. Households reflect the relationships ongoing today. Each make-up counts " +
+        "every member so the numbers are right; hidden_contacts says how many of them you don't have permission to " +
+        "see (they are never named). " +
+        "\nReturns { total_households, contacts_in_households, hidden_contacts, data: [{ make_up, roles, households, hidden_contacts }] }, most common " +
+        "make-up first; make_up reads e.g. '1 Child + 2 Parents' and roles is { Child: 1, Parent: 2 }.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID" },
+          filter_data: {
+            type: "object",
+            description: "Manage Contacts filters choosing the Contacts, e.g. { project_ids: ['572'] } or { household: 'in' }",
+          },
+          project_id: { type: "number", description: "Optional: count only this Project's Contacts" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/household_counts`, params),
+    },
+
     // ── Snapshot (CP-8903) ────────────────────────────────────────────────────
     {
       name: "makerble_get_snapshot_settings",
@@ -10667,6 +12233,94 @@ export function buildTools(api) {
         required: ["owner_type", "id"],
       },
       handler: ({ owner_type, id, ...body }) => put(`/${owner_type}s/${id}/snapshot_settings`, body),
+    },
+
+    {
+      name: "makerble_get_celebration_settings",
+      description:
+        "Get a Workspace's (Project) or Portfolio's (Album / Bundle) Impact Celebrations: the Impact Celebrations tab " +
+        "of its Preferences. Impact Celebrations announce good news automatically. Every hour Makerble checks the " +
+        "metrics its editors ticked: when one reaches its target (a dated target, or the one-off target when it has " +
+        "no dated ones), when a ticked Engagement Tracker (a participation Change) reaches 10, 100, 1,000 and every " +
+        "tenfold after (whether or not it also has a target), or when at least 80% of the Contacts (Beneficiaries) " +
+        "judged on a ticked Choice tracker (a Scale Indicator with a success direction) have improved between their " +
+        "first and latest answers, its colleagues see a popup announcement for 7 days, with an animation and " +
+        "confetti. Each target, each milestone and each Choice tracker celebrates once; anything already reached " +
+        "when first checked is recorded without a popup. Returns enabled (off until someone switches it on), " +
+        "improvement_animation (which animation plays when Contacts improve: people, ring, shift, or random for a " +
+        "different one each time), metrics (every metric that can celebrate there, with the key to pass to " +
+        "makerble_set_celebration_settings, kind 'target', 'milestone' (an Engagement Tracker with no target) or " +
+        "'improvement', celebrates_when, ticked, and can_tick with a reason when it can't be ticked) and " +
+        "celebrations (a page of those reached so far, newest first, each with its animation and the popup " +
+        "announcement Makerble showed, or recorded_silently). Only whoever may edit the " +
+        "Workspace's or Portfolio's targets (its editors and Organisation Admins) can read it; others get 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          resource_type: { type: "string", enum: ["project", "album"], description: "Workspace (project) or Portfolio (album)" },
+          id: { type: "number", description: "The Workspace's (Project's) or Portfolio's (Album's) ID" },
+          page: { type: "number", description: "Page of celebrations (default 1)" },
+          per_page: { type: "number", description: "Celebrations per page (default 10, max 200)" },
+        },
+        required: ["resource_type", "id"],
+      },
+      handler: async ({ resource_type, id, page, per_page }) => {
+        const settings = await get(`/${resource_type}s/${id}/celebration_settings`);
+        const celebrations = await get(`/${resource_type}s/${id}/celebrations`, { page, per_page });
+        return { ...settings, celebrations };
+      },
+    },
+
+    {
+      name: "makerble_set_celebration_settings",
+      description:
+        "Switch a Workspace's (Project) or Portfolio's (Album / Bundle) Impact Celebrations on or off, and choose the " +
+        "metrics that celebrate, as the Impact Celebrations tab of its Preferences does. Call " +
+        "makerble_get_celebration_settings first and use the keys it lists under metrics (only those with can_tick: " +
+        "true). Send enabled (true or false), metric_keys, the full list of metrics to tick (e.g. " +
+        "['Change-12', 'Indicator-7']; [] unticks every one), and/or improvement_animation. Whatever you leave out " +
+        "stays as it is. Tick only what is " +
+        "worth announcing to colleagues: a target on something like safeguarding concerns usually isn't. A metric " +
+        "already past its target when ticked is recorded without a popup, so ticking one never sets off a " +
+        "celebration by itself. Switching off stops new celebrations; popups already showing carry on until they " +
+        "end (use makerble_end_celebration to stop one). Only the Workspace's or Portfolio's editors and Organisation " +
+        "Admins can change it. Returns the settings after the change; a key that can't celebrate there is refused " +
+        "with an error naming it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          resource_type: { type: "string", enum: ["project", "album"], description: "Workspace (project) or Portfolio (album)" },
+          id: { type: "number", description: "The Workspace's (Project's) or Portfolio's (Album's) ID" },
+          enabled: { type: "boolean", description: "Whether Impact Celebrations are switched on" },
+          metric_keys: { type: "array", items: { type: "string" }, description: "Keys of the metrics to tick, e.g. 'Change-12'" },
+          improvement_animation: {
+            type: "string",
+            enum: ["random", "people", "ring", "shift"],
+            description: "The animation a popup plays when 80% of Contacts improve on a Choice tracker: people (People rising), " +
+              "ring (Ring passes 80%), shift (Answers shift up), or random (a different one each time, the default)",
+          },
+        },
+        required: ["resource_type", "id"],
+      },
+      handler: ({ resource_type, id, ...body }) => patch(`/${resource_type}s/${id}/celebration_settings`, body),
+    },
+
+    {
+      name: "makerble_end_celebration",
+      description:
+        "Stop an Impact Celebration's popup announcement showing now, as End now does on the Impact Celebrations tab " +
+        "of a Workspace's (Project) or Portfolio's (Album) Preferences. Use the celebration id from " +
+        "makerble_get_celebration_settings (celebrations). Only one whose announcement status is 'live' can be " +
+        "ended. Only the Workspace's or Portfolio's editors and Organisation Admins can end one. Returns the " +
+        "celebration with its announcement now ended.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The celebration's ID" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => post(`/celebrations/${id}/end`, {}),
     },
 
     {
