@@ -10761,7 +10761,11 @@ export function buildTools(api) {
         "one), frequency (every_occasion, start_and_end, start, end, weekly, monthly, quarterly, yearly, custom or null), " +
         "custom_frequency, methods [{type: survey, timeline (posts on a Contact's timeline or the Newsfeed), event_register, " +
         "spreadsheet (an import) or integration, survey: {id, name} for a Survey (Story Category), else null}] and " +
-        "assignees [{id, name}] (who measures it; always empty on a framework, whose colleagues are assigned on each project). " +
+        "assignees [{id, name}] (who measures it; always empty on a framework, whose colleagues are assigned on each project) and " +
+        "requirements [{id, reference, wording, label (e.g. 'Comic Relief KPI 3'), requirement_set {id, name, recipient}}]: the funder " +
+        "reporting requirements (Requirements in Reporting requirements) the metric answers, from organisations whose reporting " +
+        "requirements you may read. Many metrics answer none, which is normal. They are read-only here; change them with the " +
+        "Requirement Sets tools. Use them to answer 'which of our metrics answer Comic Relief's KPIs?'. " +
         "frequency and methods are empty until someone plans them.",
       inputSchema: {
         type: "object",
