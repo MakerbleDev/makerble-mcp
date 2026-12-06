@@ -3560,7 +3560,9 @@ export function buildTools(api) {
         "List an Organisation's Checklists. A Checklist is an ordered list of actions the Organisation " +
         "expects to be done for each Contact (beneficiary), e.g. 'give them a Role', 'complete the Alpha " +
         "Contact Form', 'invite them to an induction event'. Returns each Checklist's id, name, description " +
-        "and actions_count. Organisation editors and reporters, and its Project Managers, can see them. " +
+        "and actions_count. Organisation editors and reporters, and its Project Managers, see all of them; a " +
+        "Project reporter or observer sees only those added to their Projects (the same ones as their Checklist tabs " +
+        "on Today › Focus). " +
         "With project_id, lists only the Checklists added to that Project, as its profile page's Checklist panel does; " +
         "with album_id, only those added to that Album's (Bundle's) Projects.",
       inputSchema: {
