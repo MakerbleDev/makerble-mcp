@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 428 Makerble MCP tool definitions.
+ * All 433 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11898,6 +11898,116 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/experts/${encodeURIComponent(id)}`),
+    },
+
+    // ── Your Makerble Expert listing (CP-9001) ────────────────────────────────
+    {
+      name: "makerble_get_expert_listing",
+      description:
+        "Read the user's own organisation's Makerble Expert listing, as Organisation Settings › Makerble Expert " +
+        "shows it. A Makerble Expert is a consultancy or freelancer the Makerble team has listed in the Makerble " +
+        "ImpactStore to help other organisations; this tool is for the Expert themselves, not for someone looking " +
+        "for one (use makerble_list_experts for that). Use it when an Expert asks how their listing is doing. " +
+        "Returns status (listed, or paused while not taking new introductions), taking_introductions, " +
+        "certified_implementers (their people whose Certified Implementer certification is current, with " +
+        "certified_until) and stats: profile_views (organisations that looked at their public profile in the last " +
+        "30 days), introductions (received since listed), work_won (introductions they set to Won) and " +
+        "ideas_suggested (times their Ideas were suggested on a contact profile). Then use " +
+        "makerble_list_received_introductions or makerble_list_expert_ideas for the detail. Only an Organisation " +
+        "Admin of an organisation that is Listed or Paused can use it; otherwise 403, or 404 if the organisation " +
+        "isn't listed.",
+      inputSchema: {
+        type: "object",
+        properties: { organisation_id: { type: "number", description: "The Organisation (Charity) ID whose Makerble Expert listing this is" } },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id }) => get(`/organisations/${organisation_id}/expert_listing`),
+    },
+
+    {
+      name: "makerble_list_received_introductions",
+      description:
+        "List the introductions the user's organisation has received as a Makerble Expert, newest first, as the " +
+        "Introductions tab of Organisation Settings › Makerble Expert shows them. Each has the requesting " +
+        "organisation, the service they need help with and their message, timescale and budget, came_from (where " +
+        "the request was made: Explore Experts, Your profile, Toolkit page, Setup milestone, or the title of one " +
+        "of the Expert's Ideas), setup_summary (the requester's Toolkits and number of projects, or null when they " +
+        "chose not to share it) and status (new, in_conversation, won, not_a_fit). Use it when an Expert asks who " +
+        "has asked them for help, or before setting a status with makerble_update_received_introduction. " +
+        "Paginated. Only an Organisation Admin of an organisation that is Listed or Paused can use it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID whose Makerble Expert listing this is" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Introductions per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "Only introductions changed after this ISO 8601 time" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/expert_listing/introductions`, params),
+    },
+
+    {
+      name: "makerble_update_received_introduction",
+      description:
+        "Set the status of an introduction the user's organisation received as a Makerble Expert, as the status " +
+        "dropdown on the Introductions tab of Organisation Settings › Makerble Expert does: new, in_conversation, " +
+        "won or not_a_fit. Use it when the Expert says how a request has moved on, e.g. 'we won the Northside " +
+        "work'. Find the introduction's id with makerble_list_received_introductions first. Work won in the " +
+        "listing's stats counts the ones set to won. Returns the introduction. An introduction made to another " +
+        "Expert is a 404.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID whose Makerble Expert listing this is" },
+          id: { type: "number", description: "The introduction's id" },
+          status: { type: "string", enum: ["new", "in_conversation", "won", "not_a_fit"] },
+        },
+        required: ["organisation_id", "id", "status"],
+      },
+      handler: ({ organisation_id, id, status }) => patch(`/organisations/${organisation_id}/expert_listing/introductions/${id}`, { status }),
+    },
+
+    {
+      name: "makerble_list_expert_ideas",
+      description:
+        "List the Ideas (Tips) the user's organisation has posted as a Makerble Expert, newest first, with how far " +
+        "each reached, as the Ideas tab of Organisation Settings › Makerble Expert shows them: " +
+        "suggested_on_contact_profiles (how many contact profiles it was suggested on), saved_by (people who saved " +
+        "it to their Favourites) and introductions (requests that named it). Use it when an Expert asks which of " +
+        "their Ideas are working. Paginated. Only an Organisation Admin of an organisation that is Listed or " +
+        "Paused can use it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID whose Makerble Expert listing this is" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Ideas per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "Only Ideas changed after this ISO 8601 time" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...params }) => get(`/organisations/${organisation_id}/expert_listing/ideas`, params),
+    },
+
+    {
+      name: "makerble_set_expert_introductions_paused",
+      description:
+        "Pause or resume new introductions to the user's organisation as a Makerble Expert, as the 'Pause new " +
+        "introductions (for example while you are fully booked)' tickbox on Organisation Settings › Makerble " +
+        "Expert does. paused: true sets the listing to Paused: the public profile stays visible but no one can " +
+        "request a new introduction. paused: false lists it again. Confirm with the user before pausing. Returns " +
+        "the listing, as makerble_get_expert_listing does.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID whose Makerble Expert listing this is" },
+          paused: { type: "boolean", description: "true to pause new introductions, false to take them again" },
+        },
+        required: ["organisation_id", "paused"],
+      },
+      handler: ({ organisation_id, paused }) => patch(`/organisations/${organisation_id}/expert_listing`, { paused }),
     },
 
     // ── Explore Metrics (CP-8870) ─────────────────────────────────────────────
