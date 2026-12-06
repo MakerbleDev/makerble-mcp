@@ -625,7 +625,9 @@ export function buildTools(api) {
         "the Mailchimp list, and the Region and Industry its localised Financial Values use (region_factor_option_id and " +
         "industry_factor_option_id are the project's own, null when it uses its organisation's; region and industry are " +
         "the ones in effect, {id, name, source: 'project' or 'organisation'}, or null when neither is set and national " +
-        "amounts apply). Requires a Project Manager or Organisation Admin. Use it before " +
+        "amounts apply), and who can give Contacts each status (state_permissions: [{beneficiary_state_id, name, restricted, " +
+        "team_ids, project_ids}]; restricted false means Any colleague, true means only Organisation Admins, the leaders and " +
+        "members of those Teams and the Managers and Reporters of those workspaces). Requires a Project Manager or Organisation Admin. Use it before " +
         "makerble_update_project_settings to show the user the current values.",
       inputSchema: {
         type: "object",
@@ -644,7 +646,9 @@ export function buildTools(api) {
         "Case Forms, Event Formats and Surveys must be the Project's organisation's. Examples: switch on the " +
         "Waiting List and Enrolled statuses with beneficiary_state_ids; choose a bio form with contact_form_ids; " +
         "switch on Events with is_creation_of_events_required: true; set the Project's Region with region_factor_option_id " +
-        "(an id from makerble_list_regions_and_industries, or null to use the organisation's). Returns the Project Preferences.\n" +
+        "(an id from makerble_list_regions_and_industries, or null to use the organisation's); let only the intake team make " +
+        "Contacts Enrolled with state_permissions: [{beneficiary_state_id: <Enrolled's id>, restricted: true, team_ids: [<team id>]}] " +
+        "(Team ids from makerble_list_teams; Project ids from makerble_list_projects). Returns the Project Preferences.\n" +
         "Before changing anything, show the user the current values (makerble_get_project_settings) and what you will " +
         "change, and only go ahead when they agree.",
       inputSchema: {
@@ -680,6 +684,22 @@ export function buildTools(api) {
           industry_factor_option_id: {
             type: ["number", "null"],
             description: "The Project's own Industry for localised Financial Values, from makerble_list_regions_and_industries; null to use the organisation's.",
+          },
+          state_permissions: {
+            type: "array",
+            description: "Who can give Contacts each status (\"Who can give contacts the Enrolled status in this workspace?\"). Send only " +
+              "the statuses to change. restricted: false is Any colleague; restricted: true needs at least one team_ids or project_ids " +
+              "entry from this organisation. Organisation Admins can always give every status.",
+            items: {
+              type: "object",
+              properties: {
+                beneficiary_state_id: { type: "number", description: "The status (Beneficiary State), from beneficiary_states on makerble_get_project." },
+                restricted: { type: "boolean", description: "false for Any colleague, true for only the Teams and workspaces listed." },
+                team_ids: { type: "array", items: { type: "number" }, description: "Teams whose leaders and members can give the status." },
+                project_ids: { type: "array", items: { type: "number" }, description: "Workspaces (Projects) whose Managers and Reporters can give the status." },
+              },
+              required: ["beneficiary_state_id", "restricted"],
+            },
           },
         },
         required: ["id"],
@@ -1752,6 +1772,8 @@ export function buildTools(api) {
         "Enrolled or Waiting List). This is the same as 'Assign Contacts to projects' on the Contacts page in " +
         "Makerble: each Contact added gets an entry on their activity timeline and the Project's team is notified. " +
         "It does not create Contacts: use makerble_create_contact for a new person. " +
+        "A Project's preferences can restrict a status to chosen Teams and workspaces (state_permissions in " +
+        "makerble_get_project_settings); if the user may not give the status, nothing is added and a 403 explains why. " +
         "\nWhen to use: before makerble_create_survey_links with beneficiary_ids, when the Contacts aren't in the " +
         "Survey Campaign's Project yet (that call fails with 'not in the project' otherwise). Contacts created from " +
         "an email address by makerble_create_survey_links join the organisation but not the Project. " +
@@ -1793,6 +1815,9 @@ export function buildTools(api) {
         "'Move through projects' for the Contacts selected on the Manage Contacts page in Makerble. Each change is " +
         "made as if the Contact were moved one at a time from their profile: it appears in their History and the " +
         "Project's team is notified. " +
+        "A Project's preferences can restrict a status to chosen Teams and workspaces (state_permissions in " +
+        "makerble_get_project_settings). If the user may not give a chosen status, or may give no status in a Project " +
+        "they would remove Contacts from, the whole move is refused with a 403 and nobody is moved. " +
         "\nChoose the Contacts in one of two ways: beneficiary_ids (at most 500), or everyone matching filter_data " +
         "(the Manage Contacts filters, e.g. { project_ids: ['572'], beneficiary_state_ids: ['1'] }) minus " +
         "excluded_ids; project_id is a shortcut for 'Contacts in this Project'. With neither, every Contact you can " +
