@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 429 Makerble MCP tool definitions.
+ * All 431 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11946,6 +11946,52 @@ export function buildTools(api) {
         required: ["expert_id", "service", "message", "timescale"],
       },
       handler: ({ expert_id, ...body }) => post(`/experts/${encodeURIComponent(expert_id)}/introductions`, body),
+    },
+
+    {
+      name: "makerble_list_expert_introductions",
+      description:
+        "List the introductions to Makerble Experts that the user's organisations have asked for, newest first, as " +
+        "the My Introductions page (the other side of the Explore Experts switch) lists them. A Makerble Expert is a " +
+        "consultancy or freelancer the Makerble team has reviewed and listed to help with impact measurement, " +
+        "evaluation and setting up Makerble; an introduction (IntroRequest) is made with " +
+        "makerble_request_expert_introduction or Request an Introduction in Makerble. Use it when the user asks " +
+        "which Experts their organisation has contacted, how a request is going, or before asking the same Expert " +
+        "again. Everyone in an organisation sees all of its requests, whoever made them. Returns a page of requests, " +
+        "each with id, expert_id, expert_name, organisation_id, service and service_name, message, timescale, " +
+        "budget, share_setup_summary (whether the Expert can see the organisation's setup summary), source, " +
+        "status and status_name (set by the Expert: new, in_conversation, won or not_a_fit) and created_at.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "Only this organisation's requests, when the user belongs to several" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Requests per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601: only requests updated after this" },
+        },
+      },
+      handler: (p) => get("/introductions", p),
+    },
+
+    {
+      name: "makerble_stop_sharing_setup_summary",
+      description:
+        "Stop sharing an organisation's setup summary with a Makerble Expert, as Stop Sharing Setup Summary does on " +
+        "the My Introductions page. When an organisation requests an introduction to an Expert it can share a " +
+        "read-only summary of its Makerble setup (the Toolkits it uses and how many projects, Surveys and " +
+        "colleagues it has; never contact records). This withdraws it: the Expert's link to the summary stops " +
+        "working. Use it only when the user asks to stop sharing. Find the request's id, and check " +
+        "share_setup_summary is true, with makerble_list_expert_introductions. Anyone in the requesting " +
+        "organisation can do this. Returns the request with share_setup_summary false; 404 if it isn't one of the " +
+        "user's organisations' requests.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The introduction's id from makerble_list_expert_introductions" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/introductions/${id}/setup_summary`),
     },
 
     // ── Explore Metrics (CP-8870) ─────────────────────────────────────────────
