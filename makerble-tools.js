@@ -8731,9 +8731,9 @@ export function buildTools(api) {
         "to the organisation's own training documents and videos (crib sheets in Google Docs, Word Online, SharePoint, " +
         "Loom and so on), each shown to the whole Organisation or to chosen Teams and Workspaces (Projects). Returns " +
         "only what the signed-in user may see: an Organisation Admin sees them all, anyone else sees those for " +
-        "everyone, for their Teams and for Workspaces they have a role on. Each has id, name, url, description, " +
+        "everyone, for their Teams and for Workspaces they have a role on, and those they own. Each has id, name, url, description, " +
         "material_type (document or video), all_organisation, team_ids, project_ids, owner_name (who to ask about it), " +
-        "reviewed_at and, for Organisation Admins, review_due (last reviewed over 12 months ago). Use it to point " +
+        "reviewed_at and, where the user may change it, review_due (last reviewed over 12 months ago). Use it to point " +
         "someone to the right guide, e.g. 'how do I add a new school?'. Pass project_id for one Workspace's training.",
       inputSchema: {
         type: "object",
@@ -8755,9 +8755,9 @@ export function buildTools(api) {
         "Add a Training material (CP-9130) to an Organisation: a name and an https link to one of its own training " +
         "documents or videos, and who it is for: all_organisation true, and/or team_ids (from the Organisation's Teams) " +
         "and project_ids (Workspaces). At least one is required. Makerble stores only the link, so remind the user to " +
-        "share the document with the same people, or they will see a request-access page. Only an Organisation Admin " +
-        "(or Makerble staff) can add one. owner_id (the person colleagues should ask) defaults to the user and must be " +
-        "an Organisation Admin. Returns the material, with its id.",
+        "share the document with the same people, or they will see a request-access page. An Organisation Admin, a " +
+        "Team Leader or a Project Editor (or Makerble staff) can add one. owner_id (the person colleagues should ask) " +
+        "defaults to the user and must be an Organisation Admin, Team Leader or Project Editor. Returns the material, with its id.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8769,7 +8769,7 @@ export function buildTools(api) {
           all_organisation: { type: "boolean", description: "For everyone in the Organisation" },
           team_ids: { type: "array", items: { type: "number" }, description: "Teams it is for" },
           project_ids: { type: "array", items: { type: "number" }, description: "Workspaces (Projects) it is for" },
-          owner_id: { type: "number", description: "Who to ask about it; an Organisation Admin" },
+          owner_id: { type: "number", description: "Who to ask about it; an Organisation Admin, Team Leader or Project Editor (a User id)" },
         },
         required: ["organisation_id", "name", "url"],
       },
@@ -8783,7 +8783,8 @@ export function buildTools(api) {
         "fields to change; team_ids and project_ids replace who it is linked to (moving a guide from one Team to " +
         "another takes it away from the first Team's members). mark_as_reviewed true sets its last reviewed date to " +
         "now, clearing Review due. remove true deletes it from Makerble (the document itself is untouched); confirm " +
-        "with the user first. Only an Organisation Admin (or Makerble staff). Get ids from makerble_list_training_materials.",
+        "with the user first. An Organisation Admin (or Makerble staff) can change any of them; a Team Leader or " +
+        "Project Editor only those they own. Get ids from makerble_list_training_materials.",
       inputSchema: {
         type: "object",
         properties: {
