@@ -11907,8 +11907,8 @@ export function buildTools(api) {
         "introduction: it sends a real email. Workflow: find the Expert with makerble_list_experts, check their " +
         "services and that taking_introductions is true with makerble_get_expert, confirm with the user which " +
         "service they need, what to tell the Expert, when they want to start and (optionally) their budget, then " +
-        "call this tool. service must be one of the Expert's own services. share_setup_summary (true by default " +
-        "in Makerble; ask the user) lets the Expert see a summary of the organisation's Makerble setup: the " +
+        "call this tool. service must be one of the Expert's own services. share_setup_summary (false unless you " +
+        "pass true; the Makerble form ticks it by default, so ask the user) lets the Expert see a summary of the organisation's Makerble setup: the " +
         "Toolkits it uses and how many projects, Surveys and colleagues it has, never contact records; the user " +
         "can stop sharing it later. organisation_id is needed only when the user belongs to several organisations " +
         "(e.g. from makerble_get_user); otherwise the one they last worked in is used. source and source_id say " +
@@ -11938,7 +11938,7 @@ export function buildTools(api) {
             enum: ["not_sure", "under_2000", "2000_to_10000", "over_10000"],
             description: "Optional budget band in pounds: Not sure yet, Under £2,000, £2,000 to £10,000 or Over £10,000",
           },
-          share_setup_summary: { type: "boolean", description: "Share a summary of the organisation's Makerble setup with the Expert (no contact records)" },
+          share_setup_summary: { type: "boolean", description: "Share a summary of the organisation's Makerble setup with the Expert (no contact records). False if left out; ask the user" },
           organisation_id: { type: "number", description: "The organisation the request is for, when the user belongs to several" },
           source: { type: "string", enum: ["explore", "profile", "toolkit", "idea", "onboarding"], description: "Where the request came from (default explore)" },
           source_id: { type: "number", description: "The Toolkit's or Idea's id when source is toolkit or idea" },
