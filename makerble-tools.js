@@ -10559,6 +10559,10 @@ export function buildTools(api) {
         "tokens, as makerble_create_formula_tracker takes them; a token can also be {kind: 'tracker', entry: 2} to " +
         "use another entry of this draft, so 'Total referrals = external + internal' or a percentage of two new " +
         "trackers is made in one call. A formula that uses itself, directly or through other entries, is refused. " +
+        "Criteria use the Contacts page's Filters keys, and a key no filter reads is refused (422) rather than " +
+        "making a tracker that counts every Contact: 'attended 80% of sessions or more' is {attendance_rate: " +
+        "{change_id: '412', from: '80', to: '100'}}; 'attended at least 10 sessions' is {changes_hash: {'412': " +
+        "{min: '10'}}} (times recorded on Activity or Attendance tracker 412). " +
         "To add filtered versions (a standard metric for a subgroup, counting records rather than contacts, e.g. " +
         "'Session attendances by girls under 16'), give project_id and filtered_versions: the framework is added to " +
         "that project, then each filtered version {entry (an Activity tracker entry, or with new_metric the nth new " +
@@ -10570,8 +10574,8 @@ export function buildTools(api) {
         "and you get a 409 error listing the duplicates with the entry number each belongs to: reuse them, or " +
         "call again with force: true only if none fits. It stays private to the organisation unless you are " +
         "Makerble staff and send approved: true. Returns data: the framework as makerble_get_library_item " +
-        "shows it (id, type 'impact_framework', name, owner, stages with their Activity trackers, " +
-        "Outcomes and other trackers) and approved.",
+        "shows it (id, type 'impact_framework', name, owner, stages each with outcomes, activity_trackers, " +
+        "metrics, cohort_trackers, workflow_trackers and formula_trackers) and approved.",
       inputSchema: {
         type: "object",
         properties: {
