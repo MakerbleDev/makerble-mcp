@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 435 Makerble MCP tool definitions.
+ * All 441 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -978,7 +978,8 @@ export function buildTools(api) {
         "List the Custom Tables (CustomListView in the API: a saved column layout for the Contacts list on " +
         "Manage Contacts) the user can see: their own, and their organisations' tables shared with them. Returns " +
         "each table's id, name, charity_id, owner (User = only its creator sees it; Charity = shared with " +
-        "colleagues), visibility, can_edit and its columns. Use makerble_get_custom_table for a table's values. " +
+        "colleagues), visibility, can_edit, its columns and saved_filter_ids (the saved contact filters it offers as " +
+        "preset views in its Table menu, among those you can see). Use makerble_get_custom_table for a table's values. " +
         "Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
@@ -1100,7 +1101,9 @@ export function buildTools(api) {
         "it. Only what you send changes; columns replaces all the columns, so send the full list (start from the " +
         "table's current columns from makerble_get_custom_table and add or remove). New columns come from " +
         "makerble_list_custom_table_columns. Only the table's creator, or an organisation editor for a shared table, " +
-        "may change it (can_edit in makerble_list_custom_tables). Returns the table.",
+        "may change it (can_edit in makerble_list_custom_tables). saved_filter_ids sets the saved contact filters " +
+        "(makerble_list_saved_filters) offered as preset views in the table's Table menu: choose among filters you " +
+        "can edit (can_edit); filters you can't edit keep their link, and [] removes every one you can edit. Returns the table.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1130,6 +1133,11 @@ export function buildTools(api) {
             type: "array",
             items: { type: "number" },
             description: "The Teams who see a specific_teams table (from makerble_list_teams); replaces the current ones.",
+          },
+          saved_filter_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "Saved contact filters (makerble_list_saved_filters) to offer as preset views of this table. Only filters you can edit; others keep their link.",
           },
         },
         required: ["id"],
@@ -2312,16 +2320,17 @@ export function buildTools(api) {
       name: "makerble_list_saved_filters",
       description:
         "List the Saved Filters (FilterHistory) for Contacts (Beneficiaries), Events and Cases that you can see: your " +
-        "own, the ones colleagues have shared, and the ones shared with a team you belong to. A contacts filter that " +
-        "remembers a Custom Table (custom_list_view_id) is a saved view: opening it on Manage Contacts shows that table. " +
-        "custom_list_view_name is null when you can't see its table. visibility is only_me, colleagues or " +
+        "own, the ones colleagues have shared, and the ones shared with a team you belong to. A contacts filter can be " +
+        "a preset view on one or more Custom Tables (custom_list_view_ids): it is listed under each of them in the " +
+        "Table menu on Manage Contacts, and opens with that table's columns. custom_list_view_id and " +
+        "custom_list_view_name are its first table (the name is null when you can't see it). visibility is only_me, colleagues or " +
         "specific_teams (then team_ids lists the teams). These are the filters on a project's Workflow > Saved filters tab. " +
         "project_ids are the projects named in a filter's criteria; it can be added to a project's toolbar only for " +
         "one of those, and only when can_add_shortcut is true. To add one, call makerble_get_saved_filter for its " +
         "views and projects, then makerble_add_saved_filter_shortcut. " +
         "can_edit is true when you can change or delete it with makerble_save_filter or makerble_delete_saved_filter. " +
         "Returns { page, page_size, page_count, total_count, data: [{ id, name, type, organisation_id, shared, " +
-        "visibility, team_ids, custom_list_view_id, custom_list_view_name, project_ids, can_add_shortcut, can_edit, " +
+        "visibility, team_ids, custom_list_view_ids, custom_list_view_id, custom_list_view_name, project_ids, can_add_shortcut, can_edit, " +
         "who_can_edit, editor_ids, created_at, updated_at }] }, by name.",
       inputSchema: {
         type: "object",
@@ -2343,7 +2352,8 @@ export function buildTools(api) {
         "tables), each { key, label, group }, and shortcut_projects, the projects you may add it to, each { id, name }. " +
         "shortcut_projects is empty when can_add_shortcut is false. Pass a key and a project id to " +
         "makerble_add_saved_filter_shortcut. Also returns criteria, the filter settings in the shape the page's " +
-        "filters send them; read it before changing them with makerble_save_filter.",
+        "filters send them; read it before changing them with makerble_save_filter. For a contacts filter, " +
+        "custom_list_view_ids are the Custom Tables it is a preset view on.",
       inputSchema: {
         type: "object",
         properties: {
@@ -2392,9 +2402,11 @@ export function buildTools(api) {
         "By default only you can use it (visibility only_me) and only you can edit it. visibility colleagues lets " +
         "everyone in the organisation use it; specific_teams lets the teams in team_ids use it (Organisation Admins " +
         "may pick any of the organisation's teams, everyone else only teams they belong to; find teams with " +
-        "makerble_list_teams). For a contacts filter, custom_list_view_id saves it as a saved view that opens in that " +
-        "Custom Table (makerble_list_custom_tables); it must be a table you can see, and null removes it. Colleagues " +
-        "who can't see the table get the default columns. Everyone in editor_ids must be in the " +
+        "makerble_list_teams). For a contacts filter, custom_list_view_ids makes it a preset view on those Custom Tables " +
+        "(makerble_list_custom_tables): it is listed under each in the Table menu on Manage Contacts. Each must be a " +
+        "table you can see; [] removes every table you can see. Tables a colleague linked that you can't see are " +
+        "always kept. custom_list_view_id is the older single-table form (null for none); custom_list_view_ids wins " +
+        "if both are sent. Colleagues who can't see a table get the default columns. Everyone in editor_ids must be in the " +
         "filter's organisation. Returns the Saved Filter as makerble_get_saved_filter does; if something is wrong, the " +
         "error lists every problem.",
       inputSchema: {
@@ -2412,9 +2424,14 @@ export function buildTools(api) {
             description: "Who can see and use it. specific_teams needs team_ids.",
           },
           team_ids: { type: "array", items: { type: "number" }, description: "The teams that can use it, when visibility is specific_teams. At least one." },
+          custom_list_view_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "Contacts filters only: the Custom Tables (CustomListView) it is a preset view on. Replaces the tables you can see.",
+          },
           custom_list_view_id: {
             type: ["number", "null"],
-            description: "Contacts filters only: the Custom Table (CustomListView) the saved view opens in. null for none.",
+            description: "Older form of custom_list_view_ids: a single Custom Table, or null for none.",
           },
           who_can_edit: {
             type: "string",
@@ -9996,16 +10013,103 @@ export function buildTools(api) {
         "values for a Metric, Activity tracker, Outcome or List; Contacts for a Contact Form; Cases for a Case " +
         "Form), contained_in (the Surveys, Contact Forms, Outcomes, Impact Frameworks, Metrics or Toolkits that " +
         "include it) and in_use, true if any of these is above zero. Don't change an item that is in_use unless " +
-        "the user created it for this task; make a new one instead. Counts only, no records.",
+        "the user created it for this task; make a new one instead. With project_id, also returns in_project " +
+        "{id, name, records_count, last_used_at}: how many of those records are in that one Project, e.g. the results " +
+        "a Metric has there before taking it off the Project with makerble_remove_project_metrics. Counts only, no records.",
       inputSchema: {
         type: "object",
         properties: {
           item_type: { type: "string", description: "The item's type, one of: survey (Survey, a Story Category), metric (Metric, an Indicator), activity_tracker (Activity or Attendance tracker, a Change), outcome, list (List of answer choices, a Ratio Set), unit, field (Field, a Custom Field), contact_form (Contact Form, a Beneficiary Category), case_form (Case Form, a Custom Field Category), impact_framework (Impact Framework, a Template), toolkit (Toolkit, a Collection), project_type, idea (Idea, a Tip)" },
           id: { type: "number" },
+          project_id: { type: "number", description: "Optional: also count the records in this one Project" },
         },
         required: ["item_type", "id"],
       },
-      handler: ({ item_type, id }) => get(`/library/${encodeURIComponent(item_type)}/${id}/usage`),
+      handler: ({ item_type, id, project_id }) =>
+        get(`/library/${encodeURIComponent(item_type)}/${id}/usage`, project_id ? { project_id } : null),
+    },
+
+    // ─── Tidying a Project's Impact Framework (CP-9372) ────────────────────────
+
+    {
+      name: "makerble_remove_project_metrics",
+      description:
+        "Take Metrics (Indicators) off a Project, the same as Remove Metric on the Project's Set Targets page. Use it to " +
+        "tidy a bloated Impact Framework: first call makerble_get_where_used with item_type 'metric' and project_id for " +
+        "each Metric, and only remove Metrics the user agrees to, telling them how many results (in_project.records_count) " +
+        "each has. Each Outcome on the Project that adds a removed Metric is narrowed to the Metrics it still adds, and an " +
+        "Outcome left with none is taken off the Project. Recorded results are kept, and putting a Metric back shows them " +
+        "again. Requires rights to edit the Project's metrics (not a Project Reporter). Returns {removed: [Metric names], " +
+        "outcomes_removed: [Outcome titles]}; 404 for a Project outside the user's organisations or a Metric not on it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number" },
+          indicator_ids: { type: "array", items: { type: "number" }, description: "The Metrics (Indicators) to take off the Project" },
+        },
+        required: ["project_id", "indicator_ids"],
+      },
+      handler: ({ project_id, indicator_ids }) => post(`/projects/${project_id}/remove_indicators`, { indicator_ids }),
+    },
+
+    {
+      name: "makerble_split_outcome",
+      description:
+        "Split an oversized or catch-all Outcome on one Project into 2 to 10 smaller Outcomes, the way Edit Project " +
+        "Metrics swaps one Outcome for others. The new Outcomes are made in the organisation's library and linked to the " +
+        "same Metrics (Indicators), not copies, so the Project's past results and targets keep counting. Every Metric the " +
+        "Outcome adds on the Project must go in exactly one part; get them with makerble_get_project_targets or " +
+        "makerble_list_outcome_indicators. The big Outcome itself is left unchanged in the library and on other Projects. " +
+        "Each part's title must be new to the organisation; stage is an outcome stage (default: the big Outcome's). " +
+        "Requires rights to edit the Project's metrics. Returns 201 {data: [{id, title}]} for the new Outcomes; 422 with " +
+        "{error} saying what to fix.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number" },
+          outcome_id: { type: "number", description: "The Outcome to split, on the Project" },
+          parts: {
+            type: "array",
+            description: "The new Outcomes",
+            items: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                description: { type: "string" },
+                stage: { type: "string", enum: ["Short-term outcomes", "Medium-term outcomes", "Long-term outcomes"] },
+                indicator_ids: { type: "array", items: { type: "number" } },
+              },
+              required: ["title", "indicator_ids"],
+            },
+          },
+        },
+        required: ["project_id", "outcome_id", "parts"],
+      },
+      handler: ({ project_id, ...body }) => post(`/projects/${project_id}/split_outcome`, body),
+    },
+
+    {
+      name: "makerble_move_framework_entry",
+      description:
+        "Move an Outcome or an Activity tracker (Change) to another stage of a Project's Impact Framework (project_id) " +
+        "or of an Impact Framework (Template, framework_id), as dragging it on Edit Theory of Change does. An Outcome goes " +
+        "in Short-term, Medium-term or Long-term outcomes; an Activity tracker in Activity outputs or Participation " +
+        "outputs. Results don't change. Before moving it in an Impact Framework, check makerble_get_where_used: one in use " +
+        "by Projects is shared, so ask the user first. Requires rights to edit the framework. Returns {moved, before, after} " +
+        "(the old and new stage names).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number", description: "The Project whose own Impact Framework to change" },
+          framework_id: { type: "number", description: "Or the Impact Framework (Template) to change" },
+          outcome_id: { type: "number" },
+          activity_tracker_id: { type: "number", description: "An Activity tracker (Change) instead of an Outcome" },
+          stage: { type: "string", enum: ["Activity outputs", "Participation outputs", "Short-term outcomes", "Medium-term outcomes", "Long-term outcomes"] },
+        },
+        required: ["stage"],
+      },
+      handler: ({ project_id, framework_id, ...body }) =>
+        post(framework_id ? `/impact_frameworks/${framework_id}/move_entry` : `/projects/${project_id}/move_entry`, body),
     },
 
     // ── Create library building blocks (CP-8888) ──────────────────────────────
@@ -10472,6 +10576,10 @@ export function buildTools(api) {
         "tokens, as makerble_create_formula_tracker takes them; a token can also be {kind: 'tracker', entry: 2} to " +
         "use another entry of this draft, so 'Total referrals = external + internal' or a percentage of two new " +
         "trackers is made in one call. A formula that uses itself, directly or through other entries, is refused. " +
+        "Criteria use the Contacts page's Filters keys, and a key no filter reads is refused (422) rather than " +
+        "making a tracker that counts every Contact: 'attended 80% of sessions or more' is {attendance_rate: " +
+        "{change_id: '412', from: '80', to: '100'}}; 'attended at least 10 sessions' is {changes_hash: {'412': " +
+        "{min: '10'}}} (times recorded on Activity or Attendance tracker 412). " +
         "To add filtered versions (a standard metric for a subgroup, counting records rather than contacts, e.g. " +
         "'Session attendances by girls under 16'), give project_id and filtered_versions: the framework is added to " +
         "that project, then each filtered version {entry (an Activity tracker entry, or with new_metric the nth new " +
@@ -10483,8 +10591,8 @@ export function buildTools(api) {
         "and you get a 409 error listing the duplicates with the entry number each belongs to: reuse them, or " +
         "call again with force: true only if none fits. It stays private to the organisation unless you are " +
         "Makerble staff and send approved: true. Returns data: the framework as makerble_get_library_item " +
-        "shows it (id, type 'impact_framework', name, owner, stages with their Activity trackers, " +
-        "Outcomes and other trackers) and approved.",
+        "shows it (id, type 'impact_framework', name, owner, stages each with outcomes, activity_trackers, " +
+        "metrics, cohort_trackers, workflow_trackers and formula_trackers) and approved.",
       inputSchema: {
         type: "object",
         properties: {
@@ -11830,7 +11938,7 @@ export function buildTools(api) {
       handler: ({ id }) => get(`/explore/ideas/${id}`),
     },
 
-    // ── Makerble Experts (CP-5839, CP-8999) ───────────────────────────────────
+    // ── Makerble Experts (CP-5839, CP-8999, CP-9000) ───────────────────────────────────
     {
       name: "makerble_list_experts",
       description:
@@ -11849,8 +11957,8 @@ export function buildTools(api) {
         "how_they_work, services, toolkits, matching_toolkit (a Toolkit they know that the user's organisation " +
         "uses, or null), taking_introductions (false while Paused) and profile_url (the Expert profile page to " +
         "share with the user), plus facets: each filter option with how many Experts it would return. Then call " +
-        "makerble_get_expert for one Expert's full profile. There are no ratings and no paid placement. The user " +
-        "requests an introduction in Makerble, from the Expert's card or profile.",
+        "makerble_get_expert for one Expert's full profile. There are no ratings and no paid placement. To ask " +
+        "one for an introduction, use makerble_request_expert_introduction.",
       inputSchema: {
         type: "object",
         properties: {
@@ -12056,6 +12164,104 @@ export function buildTools(api) {
         required: ["organisation_id"],
       },
       handler: ({ organisation_id, ...body }) => patch(`/organisations/${organisation_id}/expert_listing/profile`, body),
+    },
+
+    {
+      name: "makerble_request_expert_introduction",
+      description:
+        "Request an introduction to a Makerble Expert for the user's organisation, as Send Request does in the " +
+        "Request an Introduction panel on Explore Experts. A Makerble Expert is a consultancy or freelancer the " +
+        "Makerble team has reviewed and listed to help organisations with impact measurement, evaluation and " +
+        "setting up Makerble. Makerble emails the Expert with the user in copy and the Makerble team in blind " +
+        "copy, and the Expert then contacts the user directly. Only do this when the user has asked for an " +
+        "introduction: it sends a real email. Workflow: find the Expert with makerble_list_experts, check their " +
+        "services and that taking_introductions is true with makerble_get_expert, confirm with the user which " +
+        "service they need, what to tell the Expert, when they want to start and (optionally) their budget, then " +
+        "call this tool. service must be one of the Expert's own services. share_setup_summary (false unless you " +
+        "pass true; the Makerble form ticks it by default, so ask the user) lets the Expert see a summary of the organisation's Makerble setup: the " +
+        "Toolkits it uses and how many projects, Surveys and colleagues it has, never contact records; the user " +
+        "can stop sharing it later. organisation_id is needed only when the user belongs to several organisations " +
+        "(e.g. from makerble_get_user); otherwise the one they last worked in is used. source and source_id say " +
+        "where the request came from, e.g. source 'idea' with the Idea's id from makerble_explore_ideas. Returns " +
+        "the saved request: id, expert_id, expert_name, organisation_id, service, service_name, message, " +
+        "timescale, budget, share_setup_summary, source, source_id, status ('new' until the Expert updates it) " +
+        "and created_at. Fails with an error when the Expert is Paused, the service isn't one they offer, or the " +
+        "user would be asking for an introduction to their own organisation.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          expert_id: { type: "string", description: "The Expert's id from makerble_list_experts, e.g. '12'" },
+          service: {
+            type: "string",
+            enum: ["theory_of_change", "choosing_measures", "survey_design", "setup_and_migration", "integrations",
+                   "independent_evaluation", "interviews", "analysis_and_reporting", "staff_training"],
+            description: "What the organisation needs help with: one of the Expert's services",
+          },
+          message: { type: "string", description: "What to tell the Expert about the work (2,000 characters at most)" },
+          timescale: {
+            type: "string",
+            enum: ["within_a_month", "in_1_to_3_months", "just_exploring"],
+            description: "When the organisation wants to start",
+          },
+          budget: {
+            type: "string",
+            enum: ["not_sure", "under_2000", "2000_to_10000", "over_10000"],
+            description: "Optional budget band in pounds: Not sure yet, Under £2,000, £2,000 to £10,000 or Over £10,000",
+          },
+          share_setup_summary: { type: "boolean", description: "Share a summary of the organisation's Makerble setup with the Expert (no contact records). False if left out; ask the user" },
+          organisation_id: { type: "number", description: "The organisation the request is for, when the user belongs to several" },
+          source: { type: "string", enum: ["explore", "profile", "toolkit", "idea", "onboarding"], description: "Where the request came from (default explore)" },
+          source_id: { type: "number", description: "The Toolkit's or Idea's id when source is toolkit or idea" },
+        },
+        required: ["expert_id", "service", "message", "timescale"],
+      },
+      handler: ({ expert_id, ...body }) => post(`/experts/${encodeURIComponent(expert_id)}/introductions`, body),
+    },
+
+    {
+      name: "makerble_list_expert_introductions",
+      description:
+        "List the introductions to Makerble Experts that the user's organisations have asked for, newest first, as " +
+        "the My Introductions page (the other side of the Explore Experts switch) lists them. A Makerble Expert is a " +
+        "consultancy or freelancer the Makerble team has reviewed and listed to help with impact measurement, " +
+        "evaluation and setting up Makerble; an introduction (IntroRequest) is made with " +
+        "makerble_request_expert_introduction or Request an Introduction in Makerble. Use it when the user asks " +
+        "which Experts their organisation has contacted, how a request is going, or before asking the same Expert " +
+        "again. Everyone in an organisation sees all of its requests, whoever made them. Returns a page of requests, " +
+        "each with id, expert_id, expert_name, organisation_id, service and service_name, message, timescale, " +
+        "budget, share_setup_summary (whether the Expert can see the organisation's setup summary), source, " +
+        "status and status_name (set by the Expert: new, in_conversation, won or not_a_fit) and created_at.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "Only this organisation's requests, when the user belongs to several" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Requests per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601: only requests updated after this" },
+        },
+      },
+      handler: (p) => get("/introductions", p),
+    },
+
+    {
+      name: "makerble_stop_sharing_setup_summary",
+      description:
+        "Stop sharing an organisation's setup summary with a Makerble Expert, as Stop Sharing Setup Summary does on " +
+        "the My Introductions page. When an organisation requests an introduction to an Expert it can share a " +
+        "read-only summary of its Makerble setup (the Toolkits it uses and how many projects, Surveys and " +
+        "colleagues it has; never contact records). This withdraws it: the Expert's link to the summary stops " +
+        "working. Use it only when the user asks to stop sharing. Find the request's id, and check " +
+        "share_setup_summary is true, with makerble_list_expert_introductions. Anyone in the requesting " +
+        "organisation can do this. Returns the request with share_setup_summary false; 404 if it isn't one of the " +
+        "user's organisations' requests.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The introduction's id from makerble_list_expert_introductions" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/introductions/${id}/setup_summary`),
     },
 
     // ── Explore Metrics (CP-8870) ─────────────────────────────────────────────
