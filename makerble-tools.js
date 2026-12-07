@@ -978,7 +978,8 @@ export function buildTools(api) {
         "List the Custom Tables (CustomListView in the API: a saved column layout for the Contacts list on " +
         "Manage Contacts) the user can see: their own, and their organisations' tables shared with them. Returns " +
         "each table's id, name, charity_id, owner (User = only its creator sees it; Charity = shared with " +
-        "colleagues), visibility, can_edit and its columns. Use makerble_get_custom_table for a table's values. " +
+        "colleagues), visibility, can_edit, its columns and saved_filter_ids (the saved contact filters it offers as " +
+        "preset views in its Table menu, among those you can see). Use makerble_get_custom_table for a table's values. " +
         "Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
@@ -1100,7 +1101,9 @@ export function buildTools(api) {
         "it. Only what you send changes; columns replaces all the columns, so send the full list (start from the " +
         "table's current columns from makerble_get_custom_table and add or remove). New columns come from " +
         "makerble_list_custom_table_columns. Only the table's creator, or an organisation editor for a shared table, " +
-        "may change it (can_edit in makerble_list_custom_tables). Returns the table.",
+        "may change it (can_edit in makerble_list_custom_tables). saved_filter_ids sets the saved contact filters " +
+        "(makerble_list_saved_filters) offered as preset views in the table's Table menu: choose among filters you " +
+        "can edit (can_edit); filters you can't edit keep their link, and [] removes every one you can edit. Returns the table.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1130,6 +1133,11 @@ export function buildTools(api) {
             type: "array",
             items: { type: "number" },
             description: "The Teams who see a specific_teams table (from makerble_list_teams); replaces the current ones.",
+          },
+          saved_filter_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "Saved contact filters (makerble_list_saved_filters) to offer as preset views of this table. Only filters you can edit; others keep their link.",
           },
         },
         required: ["id"],
@@ -2312,16 +2320,17 @@ export function buildTools(api) {
       name: "makerble_list_saved_filters",
       description:
         "List the Saved Filters (FilterHistory) for Contacts (Beneficiaries), Events and Cases that you can see: your " +
-        "own, the ones colleagues have shared, and the ones shared with a team you belong to. A contacts filter that " +
-        "remembers a Custom Table (custom_list_view_id) is a saved view: opening it on Manage Contacts shows that table. " +
-        "custom_list_view_name is null when you can't see its table. visibility is only_me, colleagues or " +
+        "own, the ones colleagues have shared, and the ones shared with a team you belong to. A contacts filter can be " +
+        "a preset view on one or more Custom Tables (custom_list_view_ids): it is listed under each of them in the " +
+        "Table menu on Manage Contacts, and opens with that table's columns. custom_list_view_id and " +
+        "custom_list_view_name are its first table (the name is null when you can't see it). visibility is only_me, colleagues or " +
         "specific_teams (then team_ids lists the teams). These are the filters on a project's Workflow > Saved filters tab. " +
         "project_ids are the projects named in a filter's criteria; it can be added to a project's toolbar only for " +
         "one of those, and only when can_add_shortcut is true. To add one, call makerble_get_saved_filter for its " +
         "views and projects, then makerble_add_saved_filter_shortcut. " +
         "can_edit is true when you can change or delete it with makerble_save_filter or makerble_delete_saved_filter. " +
         "Returns { page, page_size, page_count, total_count, data: [{ id, name, type, organisation_id, shared, " +
-        "visibility, team_ids, custom_list_view_id, custom_list_view_name, project_ids, can_add_shortcut, can_edit, " +
+        "visibility, team_ids, custom_list_view_ids, custom_list_view_id, custom_list_view_name, project_ids, can_add_shortcut, can_edit, " +
         "who_can_edit, editor_ids, created_at, updated_at }] }, by name.",
       inputSchema: {
         type: "object",
@@ -2343,7 +2352,8 @@ export function buildTools(api) {
         "tables), each { key, label, group }, and shortcut_projects, the projects you may add it to, each { id, name }. " +
         "shortcut_projects is empty when can_add_shortcut is false. Pass a key and a project id to " +
         "makerble_add_saved_filter_shortcut. Also returns criteria, the filter settings in the shape the page's " +
-        "filters send them; read it before changing them with makerble_save_filter.",
+        "filters send them; read it before changing them with makerble_save_filter. For a contacts filter, " +
+        "custom_list_view_ids are the Custom Tables it is a preset view on.",
       inputSchema: {
         type: "object",
         properties: {
@@ -2392,9 +2402,11 @@ export function buildTools(api) {
         "By default only you can use it (visibility only_me) and only you can edit it. visibility colleagues lets " +
         "everyone in the organisation use it; specific_teams lets the teams in team_ids use it (Organisation Admins " +
         "may pick any of the organisation's teams, everyone else only teams they belong to; find teams with " +
-        "makerble_list_teams). For a contacts filter, custom_list_view_id saves it as a saved view that opens in that " +
-        "Custom Table (makerble_list_custom_tables); it must be a table you can see, and null removes it. Colleagues " +
-        "who can't see the table get the default columns. Everyone in editor_ids must be in the " +
+        "makerble_list_teams). For a contacts filter, custom_list_view_ids makes it a preset view on those Custom Tables " +
+        "(makerble_list_custom_tables): it is listed under each in the Table menu on Manage Contacts. Each must be a " +
+        "table you can see; [] removes every table you can see. Tables a colleague linked that you can't see are " +
+        "always kept. custom_list_view_id is the older single-table form (null for none); custom_list_view_ids wins " +
+        "if both are sent. Colleagues who can't see a table get the default columns. Everyone in editor_ids must be in the " +
         "filter's organisation. Returns the Saved Filter as makerble_get_saved_filter does; if something is wrong, the " +
         "error lists every problem.",
       inputSchema: {
@@ -2412,9 +2424,14 @@ export function buildTools(api) {
             description: "Who can see and use it. specific_teams needs team_ids.",
           },
           team_ids: { type: "array", items: { type: "number" }, description: "The teams that can use it, when visibility is specific_teams. At least one." },
+          custom_list_view_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "Contacts filters only: the Custom Tables (CustomListView) it is a preset view on. Replaces the tables you can see.",
+          },
           custom_list_view_id: {
             type: ["number", "null"],
-            description: "Contacts filters only: the Custom Table (CustomListView) the saved view opens in. null for none.",
+            description: "Older form of custom_list_view_ids: a single Custom Table, or null for none.",
           },
           who_can_edit: {
             type: "string",
