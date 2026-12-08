@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 441 Makerble MCP tool definitions.
+ * All 444 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -9317,6 +9317,82 @@ export function buildTools(api) {
         },
       },
       handler: (p) => (Object.keys(p).length ? patch("/social_post_settings", p) : get("/social_post_settings")),
+    },
+
+    // ── Autopilot next steps (CP-9446) ────────────────────────────────────────
+    {
+      name: "makerble_list_autopilot_next_steps",
+      description:
+        "List the Autopilot next steps, and what their settings may hold. When someone saves a draft that " +
+        "Autopilot (Makerble's in-app AI assistant) made, Autopilot suggests up to three next steps under its " +
+        "reply, for example \"Create a Signup Page\" after a Contact Form (Bio Form) is saved, or \"Send it " +
+        "automatically\" after a Survey (Story Category). These settings decide which next steps are offered; " +
+        "the AI never chooses them. Each next step has: after (the kind of draft it follows: contact_form, " +
+        "survey, event or checklist), suggest (the key of the Intro (Guidance Panel) of the feature it suggests, " +
+        "see makerble_list_guidance_panels), maker (the Autopilot maker that builds it, e.g. FormMaker), label " +
+        "(the button), ask (the message the button sends to Autopilot; {name} and {id} are the saved draft's, " +
+        "and {id} is required), why (the reason Autopilot is given with the message; the user doesn't see it), " +
+        "conditions (named checks that must all pass, each for one kind of draft), position (lower is offered " +
+        "first) and active. Returns { next_steps: the paginated list, options: { after, makers, conditions by " +
+        "kind } }. Only Makerble staff with System Access at Admin level can use the next-step tools; anyone " +
+        "else gets 403. The same settings are in Site Overview › AI Agents › Autopilot next steps.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only next steps changed after this ISO 8601 time" },
+        },
+      },
+      handler: async (p) => ({
+        next_steps: await get("/autopilot_next_steps", p),
+        options: await get("/autopilot_next_steps/options"),
+      }),
+    },
+
+    {
+      name: "makerble_save_autopilot_next_step",
+      description:
+        "Create or change an Autopilot next step: a suggestion Autopilot offers after someone saves a draft it " +
+        "made (see makerble_list_autopilot_next_steps for what each setting means and the allowed values). Give " +
+        "id to change one, leaving out any setting that stays the same; leave id out to create one, giving " +
+        "after, suggest, maker, label, ask and why. Every change is kept as a version, attributed to you. " +
+        "Workflow: list the next steps first, check the options, then save. Setting active to false stops " +
+        "Autopilot offering it straight away without deleting it, so prefer that to deleting. Returns the next " +
+        "step, or { errors } explaining what to fix. System Access at Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The next step to change. Leave out to create one." },
+          after: { type: "string", enum: ["contact_form", "survey", "event", "checklist"] },
+          suggest: { type: "string", description: "The key of the Intro of the suggested feature, e.g. sign_up_pages" },
+          maker: { type: "string", description: "One of options.makers, e.g. FormMaker" },
+          label: { type: "string", description: "The button, up to 40 characters, e.g. Create a Signup Page" },
+          ask: { type: "string", description: "Up to 500 characters; must include {id}, may include {name}" },
+          why: { type: "string", description: "Up to 500 characters: why this is a good next step" },
+          conditions: { type: "array", items: { type: "string" }, description: "Names from options.conditions for this after; [] for none" },
+          position: { type: "number" },
+          active: { type: "boolean" },
+        },
+      },
+      handler: ({ id, ...autopilot_next_step }) =>
+        id
+          ? patch(`/autopilot_next_steps/${id}`, { autopilot_next_step })
+          : post("/autopilot_next_steps", { autopilot_next_step }),
+    },
+
+    {
+      name: "makerble_delete_autopilot_next_step",
+      description:
+        "Delete an Autopilot next step, so Autopilot stops offering it. Its history is kept. To stop offering one " +
+        "for now, set active to false with makerble_save_autopilot_next_step instead. Confirm with the user " +
+        "first. System Access at Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/autopilot_next_steps/${id}`),
     },
 
     // ── Guidance Panels ───────────────────────────────────────────────────────
