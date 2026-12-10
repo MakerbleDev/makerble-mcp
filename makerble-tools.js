@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 444 Makerble MCP tool definitions.
+ * All 449 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -6894,7 +6894,9 @@ export function buildTools(api) {
         "the event is full, the Guest Status ids (event states) new sign-ups get, messages, timesheet settings); " +
         "listing (whether it appears in Events Catalogues, location, description, image); and links " +
         "{self_check_in, signup, signup_and_self_check_in} — web addresses to share with guests, null when the " +
-        "event has no such page. A user who can't see the event gets 403; another organisation's event, 404.",
+        "event has no such page. event_surveys lists its event surveys (CP-9015): { id, survey_id, survey_name, timing, " +
+        "source ('category' from its Event Format or 'event' added to this event), scheduled_send_at, sent_count, " +
+        "responded_count }. A user who can't see the event gets 403; another organisation's event, 404.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7296,6 +7298,117 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_add_event_survey",
+      description:
+        "Add a Survey (Story Category) to one event as an event survey: a survey sent to the event's guests (Contacts) " +
+        "and tracked for that event on its own, such as a mid-event pulse check or post-event feedback. New events " +
+        "already copy their Event Format's default event surveys; this adds one to this event only. The Survey must be " +
+        "used in the event's Project. timing says when it is meant to go: 'during_event', 'one_day_after' or " +
+        "'after_event'. Anyone who can edit the event can add one. See an event's event surveys, with their ids, in " +
+        "makerble_get_event's event_surveys. Returns the event survey: { id, survey_id, survey_name, timing, source, " +
+        "scheduled_send_at, sent_count, responded_count }. 422 { errors } for a Survey outside the Project, an unknown timing or a repeat.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The event id" },
+          survey_id: { type: "number", description: "Survey (Story Category) id used in the event's Project" },
+          timing: { type: "string", enum: ["during_event", "one_day_after", "after_event"] },
+        },
+        required: ["id", "survey_id", "timing"],
+      },
+      handler: ({ id, ...body }) => post(`/events/${id}/event_surveys`, body),
+    },
+
+    {
+      name: "makerble_remove_event_survey",
+      description:
+        "Remove an event survey from one event (copied from its Event Format or added to the event). Anyone who can " +
+        "edit the event can remove one. Invitations already sent stay. Returns nothing (204).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The event id" },
+          event_survey_id: { type: "number", description: "From makerble_get_event's event_surveys" },
+        },
+        required: ["id", "event_survey_id"],
+      },
+      handler: ({ id, event_survey_id }) => del(`/events/${id}/event_surveys/${event_survey_id}`),
+    },
+
+    {
+      name: "makerble_send_event_survey",
+      description:
+        "Send an event survey to an event's guests (Contacts), each by their own survey link, as Send on the event " +
+        "page's Event surveys panel does. Responses are linked to this event survey, separately from Self Check-in. " +
+        "Guests: all, or only those with the given guest_status_ids (Guest Statuses, e.g. Attended, from " +
+        "makerble_get_event_form) or event_role_ids. A guest is skipped, and counted, when they were already sent this " +
+        "event survey (already_sent), aren't in the event's Project (not_in_project), or have no email address, or no " +
+        "mobile number for SMS (no_email_address / no_mobile_number). channel 'sms' needs SMS turned on for the " +
+        "organisation. send_at 'now' (default) sends straight away and returns 201 { send_survey_id, event_survey_id, " +
+        "sent_count, skipped }. send_at 'event_end' instead schedules it for when the event ends and returns 202 " +
+        "{ event_survey_id, scheduled_send_at }: the guests are worked out then, so guests added during the event are " +
+        "included; cancel it with makerble_cancel_scheduled_event_survey. Only someone who can send surveys for the " +
+        "Project can send (403 otherwise). 422 { errors, skipped } when none of the chosen guests can be sent it.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The event id" },
+          event_survey_id: { type: "number", description: "From makerble_get_event's event_surveys" },
+          send_at: { type: "string", enum: ["now", "event_end"] },
+          channel: { type: "string", enum: ["email", "sms"] },
+          guest_status_ids: { type: "array", items: { type: "number" }, description: "Only guests with these Guest Statuses" },
+          event_role_ids: { type: "array", items: { type: "number" }, description: "Only guests with these Event Roles" },
+          is_anonymised: { type: "boolean", description: "Responses aren't linked to the Contact" },
+          email_message: { type: "string", description: "An extra message for the email" },
+          sms_message: { type: "string", description: "An extra message for the SMS" },
+        },
+        required: ["id", "event_survey_id"],
+      },
+      handler: ({ id, event_survey_id, ...body }) => post(`/events/${id}/event_surveys/${event_survey_id}/send`, body),
+    },
+
+    {
+      name: "makerble_cancel_scheduled_event_survey",
+      description:
+        "Cancel an event survey's send scheduled for when its event ends (makerble_send_event_survey with send_at " +
+        "'event_end'). Only someone who can send surveys for the event's Project can cancel it. Returns nothing (204).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The event id" },
+          event_survey_id: { type: "number", description: "From makerble_get_event's event_surveys" },
+        },
+        required: ["id", "event_survey_id"],
+      },
+      handler: ({ id, event_survey_id }) => del(`/events/${id}/event_surveys/${event_survey_id}/scheduled_send`),
+    },
+
+    {
+      name: "makerble_list_event_survey_responses",
+      description:
+        "List the responses to one event survey (a Survey / Story Category sent to an event's guests, from " +
+        "makerble_get_event's event_surveys), newest first, as the event survey's Results page shows them. Each " +
+        "response is a Story (an Update in Makerble) made through the survey link a guest (Contact) was sent; drafts " +
+        "and Self Check-in answers are left out. Returns { page, page_size, page_count, total_count, data: " +
+        "[{ story_id, submitted_at, anonymised, contact_id, contact_name }] }. contact_id and contact_name are null " +
+        "when the invitation was anonymised. For how many guests were sent it and how many responded, read " +
+        "sent_count and responded_count in makerble_get_event's event_surveys. Anyone who can open the event page " +
+        "can list them (403 otherwise; another organisation's event, or a survey not on this event, 404).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The event id" },
+          event_survey_id: { type: "number", description: "From makerble_get_event's event_surveys" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Responses per page. Default 10, max 200" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only responses changed after it" },
+        },
+        required: ["id", "event_survey_id"],
+      },
+      handler: ({ id, event_survey_id, ...p }) => get(`/events/${id}/event_surveys/${event_survey_id}/responses`, p),
+    },
+
+    {
       name: "makerble_list_event_staff",
       description:
         "List an event's Event Managers and Event Workers (users), by name. Returns { page, page_size, " +
@@ -7474,7 +7587,7 @@ export function buildTools(api) {
         "Project Preferences, by adding the Events app, or by a Project Automation), so the Project's staff can create events " +
         "straight away. It moves from any other format (an organisation has at most one); false stops this being the default. " +
         "Invalid settings return 422 with errors, e.g. a default length not in 5-minute steps. " +
-        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id.",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id. Its event_surveys are the default event surveys that new events of this format copy (CP-9015).",
       inputSchema: {
         type: "object",
         properties: {
@@ -7495,6 +7608,18 @@ export function buildTools(api) {
           allow_guests_to_cancel: { type: "boolean", description: "Add a link to that email that lets the guest cancel. Only kept while send_add_to_calendar_email is true" },
           cancellation_guest_status_id: { type: ["number", "null"], description: "The Guest Status (event state) a guest who cancels is moved to, usually the organisation's 'Cancelled'. Required when allow_guests_to_cancel is true, and must be one of this Event Format's Guest Statuses" },
           is_organisation_default: { type: "boolean", description: "true makes this the organisation's default Event Format, added to a Project whenever events are turned on there (moving it from any other format); false stops it being the default" },
+          event_surveys: {
+            type: "array",
+            description: "The Event Format's default event surveys, replacing its list (send [] to clear it; leave it out to change nothing). Each is { survey_id, timing }: a Survey (Story Category) used in one of the format's Projects, and when to send it: 'during_event', 'one_day_after' or 'after_event'. New events of this format copy them; existing events don't change.",
+            items: {
+              type: "object",
+              properties: {
+                survey_id: { type: "number" },
+                timing: { type: "string", enum: ["during_event", "one_day_after", "after_event"] },
+              },
+              required: ["survey_id", "timing"],
+            },
+          },
         },
         required: ["id"],
       },
