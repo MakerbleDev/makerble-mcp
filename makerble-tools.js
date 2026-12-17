@@ -353,7 +353,8 @@ export function buildTools(api) {
         "business_registration_identifier, other_registration_identifier, business_registration_number, " +
         "business_regions_of_operation, address_friendly_name, street, street_secondary, city, region, postal_code, " +
         "representative_first_name, representative_last_name, representative_business_title, representative_job_position, " +
-        "representative_other_job_position, representative_email, representative_phone_number}. " +
+        "representative_other_job_position, representative_email, representative_phone_number, " +
+        "supporting_document_issue_date (the issue date printed on the supporting document proof some countries need; the document file itself is uploaded from the UI, not the API)}. " +
         "Use missing_fields to see what Twilio still needs, then makerble_update_supplementary_details. " +
         "Only an Organisation Admin (Charity Editor); anyone else gets forbidden.",
       inputSchema: {
@@ -405,6 +406,7 @@ export function buildTools(api) {
           representative_other_job_position: { type: "string", description: "The job position, when it is Other" },
           representative_email: { type: "string" },
           representative_phone_number: { type: "string" },
+          supporting_document_issue_date: { type: "string", description: "Issue date printed on the supporting document, collected when the Organisation's country's Twilio regulations need a file proof, e.g. 2024-01-02" },
         },
         required: ["organisation_id"],
       },
