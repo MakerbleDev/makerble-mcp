@@ -8613,7 +8613,9 @@ export function buildTools(api) {
         "live; only a live tour is shown to anyone. auto_prompt offers it once, the first time someone opens its page. Each " +
         "stop is one of the stops Welcome Tours use (stop_key) and shows Makerble's default_title and default_body " +
         "unless it has its own title or body. Makerble staff (System Access) only; anyone else gets 403. Returns " +
-        "each tour with its stops in order.",
+        "each tour with its stops in order, and its launch_url: a link that starts the tour from its first stop " +
+        "for whoever opens it, while the tour is live. Put launch_url in a user guide article, an email, an " +
+        "announcement or a chat reply to let someone take the tour.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8680,7 +8682,8 @@ export function buildTools(api) {
     {
       name: "makerble_get_feature_tour",
       description:
-        "Get one feature tour by id, with its key, name, status, page_key (the Intro that offers it), auto_prompt " +
+        "Get one feature tour by id, with its key, name, status, page_key (the Intro that offers it), auto_prompt, " +
+        "launch_url (a link that starts the tour for whoever opens it, while it is live) " +
         "and its stops in order, each with its own title and body (null means Makerble's default_title and " +
         "default_body are shown) and whether it waits for Next or a click (action). Makerble staff only.",
       inputSchema: {
@@ -9581,6 +9584,7 @@ export function buildTools(api) {
         "(the animation drawn when there is no video, or null), visual (what shows beside the text now: vimeo, " +
         "storyboard, animation, image or none), feature_tour_id and feature_tour_name (the feature tour its " +
         "\"Take the tour\" offers: the live one, otherwise the one most recently updated; null for none), " +
+        "icon_url (the uploaded icon shown beside the eyebrow in place of the coloured square, or null), " +
         "updated_at and updated_by. Only " +
         "Makerble staff with System Access can use the Guidance Panel tools; anyone else gets 403.",
       inputSchema: {
@@ -9700,6 +9704,9 @@ export function buildTools(api) {
         "tour that pointed here; the response's notices names it (e.g. \"Checklists is no longer offered " +
         "here.\"). Only a live tour is shown. It is refused when the chosen tour is live and another live tour " +
         "is already on this Intro: send null first to take that one off, with the user's agreement.\n\n" +
+        "remove_icon: true takes away the Intro's uploaded icon (icon_url), so the coloured square shows again. " +
+        "Uploading an icon needs a file, which this tool can't send: ask a Makerble staff member to upload it in " +
+        "Site Overview › App Intros.\n\n" +
         "A broken rule returns 422 with every message in errors, and nothing is changed: " +
         "fix them and try again. Show the user the new wording before saving it unless they asked you to go " +
         "ahead.",
@@ -9726,6 +9733,7 @@ export function buildTools(api) {
           staff_text: { type: "string", description: "Shown instead of the main action to people who can't use it" },
           user_guide_url: { type: "string", description: "A page in the Makerble User Guide (MCPD space)" },
           vimeo_url: { type: "string", description: "A Vimeo link, or an empty string to remove the video" },
+          remove_icon: { type: "boolean", description: "true takes away the Intro's uploaded icon" },
           storyboard: {
             type: ["object", "null"],
             description: "The Intro's animation (see the rules above), or null to remove it",
