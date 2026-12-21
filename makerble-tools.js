@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 449 Makerble MCP tool definitions.
+ * All 450 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -8401,6 +8401,46 @@ export function buildTools(api) {
         required: ["kind", "body"],
       },
       handler: (body) => post("/wishes", body),
+    },
+
+    {
+      name: "makerble_raise_helpdesk_ticket",
+      description:
+        "Raise a ticket with the Makerble support team (the Helpdesk) for the signed-in user, as the Raise a " +
+        "ticket button in Makerble's AI Autopilot does. Use it when the user has a problem in Makerble you " +
+        "can't solve (usually a bug), or asks you to report something. The ticket is raised on the user's " +
+        "behalf: it appears under their name and they get the Helpdesk's emails. Returns the ticket's key " +
+        "(e.g. MC-321) and url, its page in the Help Centre; give both to the user. A 503 means the Helpdesk " +
+        "couldn't be reached and nothing was raised: say so and suggest trying again later.\n\n" +
+        "Workflow: pick the type, then write summary (one line) and what_happened (what the user was trying " +
+        "to do, what they expected, what happened instead, any error message, and what has been tried). " +
+        "Never include names or details of the people the organisation supports (its Contacts). Show the " +
+        "user the ticket and get their agreement before raising it. For a feature request, " +
+        "makerble_create_wish is usually better, as it also appears in the user's Wishlist. If the user " +
+        "belongs to more than one organisation, ask which one it's about and pass its charity_id.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          type: {
+            type: "string",
+            enum: ["bug", "technical_support", "feature", "other"],
+            description:
+              "bug (Report a bug: something is broken), technical_support (help using Makerble or with their " +
+              "account), feature (Suggest a new feature) or other (Other questions)",
+          },
+          summary: { type: "string", description: "One line saying what the problem is, up to 120 characters" },
+          what_happened: {
+            type: "string",
+            description: "What happened, for the support team, up to 5,000 characters. No details of people they support.",
+          },
+          charity_id: {
+            type: "number",
+            description: "Which of the user's organisations it's about. Needed only if they belong to more than one.",
+          },
+        },
+        required: ["type", "summary", "what_happened"],
+      },
+      handler: (body) => post("/helpdesk_tickets", body),
     },
 
     {
