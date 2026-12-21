@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 450 Makerble MCP tool definitions.
+ * All 451 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10606,6 +10606,36 @@ export function buildTools(api) {
         required: ["survey_id", "project_ids"],
       },
       handler: ({ survey_id, project_ids }) => post(`/surveys/${survey_id}/projects`, { project_ids }),
+    },
+
+    {
+      name: "makerble_add_survey_to_project_templates",
+      description:
+        "Add a Survey (Story Category) to Project Templates (Project Categories), so every Project made from each " +
+        "Project Template gets it: the Projects it already covers straight away, and new Projects made from it " +
+        "later. This is what adding a Survey on a Project Template's settings page does. Use it instead of " +
+        "makerble_add_survey_to_projects when a Survey is always meant for a particular type of project. Get the " +
+        "Project Template ids from makerble_get_project_form (its project_categories), and the Survey from " +
+        "makerble_search_library, makerble_list_surveys or makerble_create_survey. The Survey must be one the user " +
+        "can see in their library, and the user must be an Admin of each Project Template's organisation. Every " +
+        "Project Template is checked first, so if one is refused (404 naming it) none is changed. A Project " +
+        "Template that already has the Survey is left as it is, and its Projects still get it. When a Project " +
+        "Template covers more than 50 Projects they get the Survey within a few minutes rather than at once. " +
+        "Returns data: survey_id, added_project_category_ids and existing_project_category_ids (those that already had it).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          survey_id: { type: "number", description: "The Survey's (Story Category's) id" },
+          project_category_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "The Project Templates (Project Categories) to add it to",
+          },
+        },
+        required: ["survey_id", "project_category_ids"],
+      },
+      handler: ({ survey_id, project_category_ids }) =>
+        post(`/surveys/${survey_id}/project_categories`, { project_category_ids }),
     },
 
     {
