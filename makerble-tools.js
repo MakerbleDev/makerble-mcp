@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 453 Makerble MCP tool definitions.
+ * All 457 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -5085,11 +5085,22 @@ export function buildTools(api) {
         "words), display_format ('number' or 'percentage'), decimal_places, unit_label and result_kind: " +
         "'additive' (only + and − of trackers that add up; adds up across periods) or 'snapshot' (each " +
         "timeframe worked out from its own totals). Only an Organisation's editors and reporters, and its " +
-        "project managers, can see them.",
+        "project managers, can see them. To see which Formula Trackers depend on a metric (for example " +
+        "before changing or archiving it), pass metric_type and metric_id: only the Formula Trackers whose " +
+        "formula uses that metric, or a filtered version of it, are returned. A metric the Organisation's " +
+        "formulas can't use gives a not-found error.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "The Organisation (Charity) ID" },
+          metric_type: {
+            type: "string",
+            enum: ["Change", "Indicator", "CohortTracker", "WorkflowTracker", "FilteredMetric", "FormulaTracker"],
+            description:
+              "With metric_id: the kind of metric. Change = Activity or Engagement tracker, Indicator = " +
+              "Achievement or Numerical tracker, FilteredMetric = a filtered version of a metric.",
+          },
+          metric_id: { type: "number", description: "With metric_type: the metric's ID" },
           page: { type: "number" },
           per_page: { type: "number" },
           last_synced_datetime: { type: "string" },
@@ -5947,11 +5958,13 @@ export function buildTools(api) {
         "audience, Contact Form (Beneficiary Category), project, project status (Beneficiary State), surveys " +
         "(Story Categories) with any wave, and send_emails (whether a confirmation email goes to that person). " +
         "Includes deactivated Signup Pages. Use makerble_get_signup_page_offline_definition for one Signup Page's " +
-        "fields and full Send Emails settings. Paginated; use last_synced_datetime for incremental sync.",
+        "fields and full Send Emails settings. To find a Signup Page by name, pass search (part of the name, any " +
+        "case), as the search box on Manage Signup Pages does. Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "Only this organisation's Signup Pages." },
+          search: { type: "string", description: "Only Signup Pages whose name contains this text, in any case." },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, max 200." },
           last_synced_datetime: { type: "string", description: "Only Signup Pages changed after this ISO 8601 time." },
@@ -8323,7 +8336,7 @@ export function buildTools(api) {
       description:
         "List the signed-in user's Wishlist › What's new (the gift icon): the \"What's new in Makerble\" " +
         "Announcements that have gone live for them, and scheduled ones still to start that they can read early, " +
-        "newest first by start date, with whether they have seen each one. Use it " +
+        "most recently written first (not by start date), with whether they have seen each one. Use it " +
         "when someone asks what's new in Makerble, what they have missed, or about a recent feature. Only " +
         "Makerble's own announcements for an audience the user is in are listed, never an Organisation's, " +
         "Workspace's or Team's. Listing them doesn't mark them seen; the user still gets an unseen one in the " +
@@ -8613,7 +8626,9 @@ export function buildTools(api) {
         "live; only a live tour is shown to anyone. auto_prompt offers it once, the first time someone opens its page. Each " +
         "stop is one of the stops Welcome Tours use (stop_key) and shows Makerble's default_title and default_body " +
         "unless it has its own title or body. Makerble staff (System Access) only; anyone else gets 403. Returns " +
-        "each tour with its stops in order.",
+        "each tour with its stops in order, and its launch_url: a link that starts the tour from its first stop " +
+        "for whoever opens it, while the tour is live. Put launch_url in a user guide article, an email, an " +
+        "announcement or a chat reply to let someone take the tour.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8680,7 +8695,8 @@ export function buildTools(api) {
     {
       name: "makerble_get_feature_tour",
       description:
-        "Get one feature tour by id, with its key, name, status, page_key (the Intro that offers it), auto_prompt " +
+        "Get one feature tour by id, with its key, name, status, page_key (the Intro that offers it), auto_prompt, " +
+        "launch_url (a link that starts the tour for whoever opens it, while it is live) " +
         "and its stops in order, each with its own title and body (null means Makerble's default_title and " +
         "default_body are shown) and whether it waits for Next or a click (action). Makerble staff only.",
       inputSchema: {
@@ -9566,6 +9582,70 @@ export function buildTools(api) {
       handler: ({ id }) => del(`/autopilot_next_steps/${id}`),
     },
 
+    // ── Autopilot welcome messages (CP-9537) ──────────────────────────────────
+    {
+      name: "makerble_list_autopilot_welcome_messages",
+      description:
+        "List the Autopilot welcome messages: the headline and byline at the top of the New Chat page of " +
+        "Autopilot (Makerble's in-app AI assistant), for example \"What would you like to get done?\" over " +
+        "\"Ask a question, create something new, or get more from your work on Makerble.\" Each person sees one " +
+        "of the messages that are on (active), and it stays the same for them all day; with none on, everyone " +
+        "sees the default above. {time_of_day} in either line shows as \"this morning\", \"this afternoon\" or " +
+        "\"this evening\" in the reader's own time. Each message has headline (up to 120 characters), byline (up " +
+        "to 200, optional), position (the order in Site Overview) and active. Returns the paginated list. Only " +
+        "Makerble staff with System Access at Marketing or Admin level can use the welcome message tools; anyone " +
+        "else gets 403. The same settings are in Site Overview › AI Agents › Autopilot welcome messages.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only messages changed after this ISO 8601 time" },
+        },
+      },
+      handler: (p) => get("/autopilot_welcome_messages", p),
+    },
+
+    {
+      name: "makerble_save_autopilot_welcome_message",
+      description:
+        "Create or change an Autopilot welcome message: a headline and byline for the Autopilot New Chat page " +
+        "(see makerble_list_autopilot_welcome_messages). Give id to change one, leaving out any setting that " +
+        "stays the same; leave id out to create one, giving at least headline. {time_of_day} is the only token " +
+        "allowed, e.g. \"What would you like to get done {time_of_day}?\"; write it where \"this morning\" would " +
+        "read naturally. Set active to false to stop showing it without deleting it, or change position to " +
+        "reorder. Every change is kept as a version, attributed to you. Returns the message, or { errors } " +
+        "explaining what to fix. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The message to change. Leave out to create one." },
+          headline: { type: "string", description: "Up to 120 characters" },
+          byline: { type: "string", description: "Up to 200 characters; an empty string for none" },
+          position: { type: "number" },
+          active: { type: "boolean" },
+        },
+      },
+      handler: ({ id, ...autopilot_welcome_message }) =>
+        id
+          ? patch(`/autopilot_welcome_messages/${id}`, { autopilot_welcome_message })
+          : post("/autopilot_welcome_messages", { autopilot_welcome_message }),
+    },
+
+    {
+      name: "makerble_delete_autopilot_welcome_message",
+      description:
+        "Delete an Autopilot welcome message, so the New Chat page stops showing it. Its history is kept. To " +
+        "stop showing one for now, set active to false with makerble_save_autopilot_welcome_message instead. " +
+        "Confirm with the user first. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/autopilot_welcome_messages/${id}`),
+    },
+
     // ── Autopilot example prompts (CP-9537) ───────────────────────────────────
     {
       name: "makerble_list_autopilot_example_prompts",
@@ -9659,6 +9739,7 @@ export function buildTools(api) {
         "(the animation drawn when there is no video, or null), visual (what shows beside the text now: vimeo, " +
         "storyboard, animation, image or none), feature_tour_id and feature_tour_name (the feature tour its " +
         "\"Take the tour\" offers: the live one, otherwise the one most recently updated; null for none), " +
+        "icon_url (the uploaded icon shown beside the eyebrow in place of the coloured square, or null), " +
         "updated_at and updated_by. Only " +
         "Makerble staff with System Access can use the Guidance Panel tools; anyone else gets 403.",
       inputSchema: {
@@ -9778,6 +9859,9 @@ export function buildTools(api) {
         "tour that pointed here; the response's notices names it (e.g. \"Checklists is no longer offered " +
         "here.\"). Only a live tour is shown. It is refused when the chosen tour is live and another live tour " +
         "is already on this Intro: send null first to take that one off, with the user's agreement.\n\n" +
+        "remove_icon: true takes away the Intro's uploaded icon (icon_url), so the coloured square shows again. " +
+        "Uploading an icon needs a file, which this tool can't send: ask a Makerble staff member to upload it in " +
+        "Site Overview › App Intros.\n\n" +
         "A broken rule returns 422 with every message in errors, and nothing is changed: " +
         "fix them and try again. Show the user the new wording before saving it unless they asked you to go " +
         "ahead.",
@@ -9804,6 +9888,7 @@ export function buildTools(api) {
           staff_text: { type: "string", description: "Shown instead of the main action to people who can't use it" },
           user_guide_url: { type: "string", description: "A page in the Makerble User Guide (MCPD space)" },
           vimeo_url: { type: "string", description: "A Vimeo link, or an empty string to remove the video" },
+          remove_icon: { type: "boolean", description: "true takes away the Intro's uploaded icon" },
           storyboard: {
             type: ["object", "null"],
             description: "The Intro's animation (see the rules above), or null to remove it",
@@ -10684,6 +10769,36 @@ export function buildTools(api) {
         required: ["survey_id", "project_ids"],
       },
       handler: ({ survey_id, project_ids }) => post(`/surveys/${survey_id}/projects`, { project_ids }),
+    },
+
+    {
+      name: "makerble_add_survey_to_project_templates",
+      description:
+        "Add a Survey (Story Category) to Project Templates (Project Categories), so every Project made from each " +
+        "Project Template gets it: the Projects it already covers straight away, and new Projects made from it " +
+        "later. This is what adding a Survey on a Project Template's settings page does. Use it instead of " +
+        "makerble_add_survey_to_projects when a Survey is always meant for a particular type of project. Get the " +
+        "Project Template ids from makerble_get_project_form (its project_categories), and the Survey from " +
+        "makerble_search_library, makerble_list_surveys or makerble_create_survey. The Survey must be one the user " +
+        "can see in their library, and the user must be an Admin of each Project Template's organisation. Every " +
+        "Project Template is checked first, so if one is refused (404 naming it) none is changed. A Project " +
+        "Template that already has the Survey is left as it is, and its Projects still get it. When a Project " +
+        "Template covers more than 50 Projects they get the Survey within a few minutes rather than at once. " +
+        "Returns data: survey_id, added_project_category_ids and existing_project_category_ids (those that already had it).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          survey_id: { type: "number", description: "The Survey's (Story Category's) id" },
+          project_category_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "The Project Templates (Project Categories) to add it to",
+          },
+        },
+        required: ["survey_id", "project_category_ids"],
+      },
+      handler: ({ survey_id, project_category_ids }) =>
+        post(`/surveys/${survey_id}/project_categories`, { project_category_ids }),
     },
 
     {
@@ -13373,7 +13488,10 @@ export function buildTools(api) {
         "paused). Organisation editors and observers can see them; Contact Automations also show to Project " +
         "Managers of their Project. To find which automations add a particular Flag to Contacts (as the Manage " +
         "Flags page's 'Automations that add this flag automatically' column does), give flag_id: only Contact " +
-        "Automations are returned. Flag ids are in makerble_get_automation_options kind 'contact'.",
+        "Automations are returned. Flag ids are in makerble_get_automation_options kind 'contact'. To find which " +
+        "automations send a particular Survey (Story Category), as a Survey Campaign's Automations tab does, give " +
+        "story_category_id (with project_id for one Survey Campaign): only Contact Automations whose Send Survey to " +
+        "Contacts or Send 360° Survey action sends that Survey are returned.",
       inputSchema: {
         type: "object",
         properties: {
@@ -13381,18 +13499,22 @@ export function buildTools(api) {
           charity_id: { type: "number", description: "The Organisation (Charity) ID (filters Project Automations and Templates)" },
           project_id: { type: "number", description: "Only Contact Automations on this Project" },
           flag_id: { type: "number", description: "Only Contact Automations whose actions add this Flag (implies kind 'contact')" },
+          story_category_id: {
+            type: "number",
+            description: "Only Contact Automations that send this Survey (Story Category) to Contacts (implies kind 'contact')",
+          },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, at most 200" },
         },
       },
-      handler: async ({ kind, charity_id, project_id, flag_id, page, per_page }) => {
+      handler: async ({ kind, charity_id, project_id, flag_id, story_category_id, page, per_page }) => {
         const paging = { page, per_page };
         const lists = {
-          contact: () => get("/contact_automations", { project_id, flag_id, ...paging }),
+          contact: () => get("/contact_automations", { project_id, flag_id, story_category_id, ...paging }),
           project: () => get("/project_automations", { charity_id, ...paging }),
           template: () => get("/automation_templates", { charity_id, ...paging }),
         };
-        if (flag_id) return lists.contact();
+        if (flag_id || story_category_id) return lists.contact();
         if (kind) return lists[kind]();
         const [contact_automations, project_automations, automation_templates] = await Promise.all(
           [lists.contact(), lists.project(), lists.template()]
