@@ -2973,7 +2973,10 @@ export function buildTools(api) {
       name: "makerble_create_story",
       description:
         "Create a new Story (Survey Response / Update). " +
-        "Supports zero, one, or multiple contacts. For stories linked to Cases, include case_ids (single contact only). " +
+        "Supports zero, one, or multiple contacts: beneficiary_ids [] records a project-level update about no Contact. " +
+        "For stories linked to Cases, include case_ids (single contact only). " +
+        "Manual Headcount (numbers without naming Contacts, e.g. '12 people came'): story_changes [{change_id, number}] " +
+        "for how many took part in an activity, story_indicator_anonymous for how many gave each Metric answer. " +
         "\nWorkflow: (1) makerble_get_survey → see fields/indicators/outcome_ids. " +
         "(2) makerble_list_answer_choices with ratio_set_ids → get sub_ratio_ids for scale questions. " +
         "(3) Submit here. " +
@@ -2997,7 +3000,8 @@ export function buildTools(api) {
           },
           story_changes: {
             type: "array",
-            description: "Metric totals: [{change_id, number}]",
+            description: "Manual Headcount per activity (Change): how many people took part, [{change_id, number}]. " +
+              "Works with or without beneficiary_ids.",
             items: {
               type: "object",
               properties: {
@@ -3035,6 +3039,23 @@ export function buildTools(api) {
               },
             },
           },
+          story_indicator_anonymous: {
+            type: "array",
+            description:
+              "Manual Headcount per Metric (Indicator) answer, without naming Contacts. Each: {indicator_id, " +
+              "indicator_type, number (how many people), sub_ratio_id (scale: the answer they gave), value (value: the value they gave)}",
+            items: {
+              type: "object",
+              properties: {
+                indicator_id: { type: "number" },
+                indicator_type: { type: "string", enum: ["scale", "binary", "value"] },
+                number: { type: "number" },
+                sub_ratio_id: { type: "number" },
+                value: { type: "number" },
+              },
+              required: ["indicator_id", "indicator_type", "number"],
+            },
+          },
           custom_fields: {
             type: "object",
             description: "Survey field values: {custom_field_id: value}",
@@ -3044,7 +3065,7 @@ export function buildTools(api) {
       },
       handler: ({ project_id, story_category_id, text, date_happened, beneficiary_ids,
         case_ids, story_privacy = "only_charity_colleagues", story_changes,
-        story_change_beneficiaries, story_indicator_beneficiaries, custom_fields }) =>
+        story_change_beneficiaries, story_indicator_beneficiaries, story_indicator_anonymous, custom_fields }) =>
         post("/stories", {
           story: {
             story_group: "change_created",
@@ -3063,6 +3084,7 @@ export function buildTools(api) {
           story_changes:                  story_changes                  || [],
           story_change_beneficiaries:     story_change_beneficiaries     || [],
           story_indicator_beneficiaries:  story_indicator_beneficiaries  || [],
+          story_indicator_anonymous:      story_indicator_anonymous      || [],
           custom_fields:                  custom_fields                  || {},
         }),
     },
