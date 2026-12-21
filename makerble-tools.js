@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 459 Makerble MCP tool definitions.
+ * All 462 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -9394,23 +9394,166 @@ export function buildTools(api) {
       handler: ({ id, user_id }) => post(`/tours/${id}/reminders`, { user_id }),
     },
 
+    // ── Capabilities (CP-9543) ──────────────────────────────────────────────
+    {
+      name: "makerble_list_capabilities",
+      description:
+        "List capabilities (CP-9543), kept by Makerble staff in Site Overview › Platform Content › Capabilities. " +
+        "A capability names one piece of Makerble functionality once (e.g. Contacts, Events, Area of work) and " +
+        "links everything about it: its pages (paths where people create, manage and view it), its Intro " +
+        "(intro_key), promotional and monochrome icons, menu-apps (with the main one), Features, Feature Tours, " +
+        "Feature Launches and, through those launches, their announcements, its own social posts, its Makerble User " +
+        "Guide articles (each in a category such as create or manage), its deep links (each with its url), and the " +
+        "LLM tools, API v2 endpoints and MCP tools that work with it. has and missing say which completeness " +
+        "checks it passes: intro, tour, user_guide, deep_links, api and mcp. Use search to find a capability by " +
+        "name, and missing to find the ones that lack something (e.g. missing: user_guide). Use this when " +
+        "preparing launch material or a user guide, to find a feature's links and articles in one place. " +
+        "Makerble staff (System Access) only; anyone else gets 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          search: { type: "string", description: "Only capabilities whose name contains this text, ignoring case" },
+          missing: {
+            type: "string",
+            enum: ["intro", "tour", "user_guide", "deep_links", "api", "mcp"],
+            description: "Only capabilities that fail this completeness check",
+          },
+          page: { type: "number" },
+          per_page: { type: "number" },
+          last_synced_datetime: { type: "string", description: "Only capabilities changed after this ISO 8601 time" },
+        },
+      },
+      handler: (p) => get("/capabilities", p),
+    },
+
+    {
+      name: "makerble_get_capability",
+      description:
+        "Get one capability by id: its name, icons' addresses, pages, Intro, menu-app ids (and the main one), " +
+        "Feature, Feature Tour and Feature Launch ids, the announcement ids of its launches, its social post ids, " +
+        "its User Guide articles and deep links (each with category, title or name, and url), its LLM tools, API " +
+        "endpoints and MCP tools, and which completeness checks it has and is missing. Makerble staff only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The capability ID, from makerble_list_capabilities" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/capabilities/${id}`),
+    },
+
+    {
+      name: "makerble_save_capability",
+      description:
+        "Create or update a capability: the record that names one piece of Makerble functionality and links " +
+        "everything about it. Makerble staff (System Access) only.\n\n" +
+        "Without id it creates one: name is needed and must be unique, ignoring case. With id it changes only the " +
+        "fields sent. A list of ids or names (menu_app_ids, feature_ids, feature_tour_ids, feature_launch_ids, " +
+        "llm_tools, api_endpoints, mcp_tools) replaces the whole list; send [] to clear it. pages, " +
+        "user_guide_articles and deep_links work row by row: a row without id is added, a row with id is changed, " +
+        "and { id, _destroy: true } removes it; rows not sent are kept.\n\n" +
+        "Rules: main_menu_app_id must be one of its menu_app_ids (needed only when it has several). intro_key is an " +
+        "Intro from makerble_list_guidance_panels, and an Intro belongs to one capability at most. A page's kind is " +
+        "create (a page, a popup or an option within another flow: say which in note), manage (the index page) or " +
+        "view. A User Guide article's url is https and its category is create, edit, manage, view, add_to, " +
+        "close_reopen or delete. A deep link's name comes from makerble_list_deep_links, at most once each, with " +
+        "category create, manage or view. llm_tools are class names of Makerble's own agent tools (e.g. " +
+        "GetBeneficiaryDetails), api_endpoints are API v2 routes written \"VERB /api/v2/path\" (e.g. \"GET " +
+        "/api/v2/beneficiaries\"), and mcp_tools are names like makerble_create_event; unknown ones are refused " +
+        "with an error naming them. Icons are SVG, PNG or WebP up to 500 KB, sent as { filename, data } with the " +
+        "data in base64.\n\n" +
+        "Workflow: search makerble_list_capabilities by name first and update the capability if it exists.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The capability to update. Leave out to create one." },
+          name: { type: "string", description: "The functionality's name as people see it in Makerble, up to 80 characters; unique" },
+          intro_key: { type: ["string", "null"], description: "Its Intro's key, from makerble_list_guidance_panels" },
+          main_menu_app_id: { type: ["number", "null"], description: "Which of its menu-apps is main" },
+          promotional_icon: {
+            type: "object",
+            description: "The multicolour icon used in the Create menu and on the Intro, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          monochrome_icon: {
+            type: "object",
+            description: "The icon used on a Sub Menu, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          remove_promotional_icon: { type: "boolean" },
+          remove_monochrome_icon: { type: "boolean" },
+          pages: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                kind: { type: "string", enum: ["create", "manage", "view"] },
+                path: { type: "string", description: "e.g. /beneficiaries" },
+                note: { type: "string" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          menu_app_ids: { type: "array", items: { type: "number" } },
+          feature_ids: { type: "array", items: { type: "number" } },
+          feature_tour_ids: { type: "array", items: { type: "number" }, description: "From makerble_list_feature_tours" },
+          feature_launch_ids: { type: "array", items: { type: "number" }, description: "From makerble_list_feature_launches" },
+          user_guide_articles: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                category: { type: "string", enum: ["create", "edit", "manage", "view", "add_to", "close_reopen", "delete"] },
+                title: { type: "string" },
+                url: { type: "string" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          deep_links: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                category: { type: "string", enum: ["create", "manage", "view"] },
+                name: { type: "string", description: "From makerble_list_deep_links" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          llm_tools: { type: "array", items: { type: "string" } },
+          api_endpoints: { type: "array", items: { type: "string" } },
+          mcp_tools: { type: "array", items: { type: "string" } },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/capabilities/${id}`, body) : post("/capabilities", body)),
+    },
+
     // ── Social posts (CP-9437) ──────────────────────────────────────────────
     {
       name: "makerble_list_social_posts",
       description:
-        "List social posts (CP-9437): a feature launch's posts for Makerble's own LinkedIn company page, Instagram " +
-        "and X, at most one per channel for each launch, reviewed by Makerble staff in Site Overview › Social " +
-        "posts. They are only ever about Makerble's feature launches (makerble_list_feature_launches), never an " +
-        "organisation's data. Each has its channel (linkedin, instagram or x), copy (body), media (the launch's " +
+        "List social posts (CP-9437): posts for Makerble's own LinkedIn company page, Instagram and X, reviewed by " +
+        "Makerble staff in Site Overview › Social posts. Each is about one of Makerble's feature launches " +
+        "(makerble_list_feature_launches; at most one per channel for each launch) or a capability " +
+        "(makerble_list_capabilities), never an organisation's data. Each has its channel (linkedin, instagram or x), copy (body), media (the launch's " +
         "still_frame, gif or video, an uploaded image, or none) with media_url and alt text, link_url, planned_at " +
         "and status: draft, approved, scheduled, published or failed. Posts come by planned time, those without " +
-        "one last. Narrow them with feature_launch_id, channel, status or week (any date in the week; weeks start " +
+        "one last. Narrow them with feature_launch_id, capability_id, channel, status or week (any date in the week; weeks start " +
         "on Monday). Send id to get one post. Makerble staff (System Access) only; anyone else gets 403.",
       inputSchema: {
         type: "object",
         properties: {
           id: { type: "number", description: "One social post to get. Leave out to list them." },
           feature_launch_id: { type: "number", description: "Only this feature launch's posts, from makerble_list_feature_launches" },
+          capability_id: { type: "number", description: "Only the posts about this capability, from makerble_list_capabilities" },
           channel: { type: "string", enum: ["linkedin", "instagram", "x"] },
           status: { type: "string", enum: ["draft", "approved", "scheduled", "published", "failed"] },
           week: { type: "string", description: "Only posts planned in the week holding this date (YYYY-MM-DD)" },
@@ -9425,11 +9568,13 @@ export function buildTools(api) {
     {
       name: "makerble_save_social_post",
       description:
-        "Create or update a draft social post for a feature launch, for Makerble's LinkedIn company page, " +
+        "Create or update a draft social post about a feature launch or a capability, for Makerble's LinkedIn " +
+        "company page, " +
         "Instagram or X. Makerble staff (System Access) only. This only ever writes drafts: it never approves, " +
         "schedules or publishes, so a person reviews every post in Site Overview › Social posts.\n\n" +
-        "Without id it creates one: feature_launch_id, channel and body are needed, and a launch can have one post " +
-        "per channel. With id it changes only the fields sent (send null or an empty string to clear one); the " +
+        "Without id it creates one: channel and body are needed, with either feature_launch_id or capability_id " +
+        "(not both). A launch can have one post per channel; a capability can have several. A capability's post " +
+        "can use media image or none only. With id it changes only the fields sent (send null or an empty string to clear one); the " +
         "channel never changes, and changing an approved post sends it back to draft. A published post can't be " +
         "changed.\n\n" +
         "Channel rules: x is at most 280 characters, counting a link as 23 after a space. instagram is for Major " +
@@ -9451,6 +9596,7 @@ export function buildTools(api) {
         properties: {
           id: { type: "number", description: "The social post to update. Leave out to create one." },
           feature_launch_id: { type: "number", description: "For a new post: the feature launch, from makerble_list_feature_launches" },
+          capability_id: { type: "number", description: "For a new post instead of feature_launch_id: the capability, from makerble_list_capabilities" },
           channel: { type: "string", enum: ["linkedin", "instagram", "x"], description: "For a new post only" },
           body: { type: "string", description: "The post's copy, within the channel's limit" },
           media: { type: "string", enum: ["none", "still_frame", "gif", "video", "image"] },
