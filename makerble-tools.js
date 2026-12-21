@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 451 Makerble MCP tool definitions.
+ * All 454 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -9580,6 +9580,70 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => del(`/autopilot_next_steps/${id}`),
+    },
+
+    // ── Autopilot welcome messages (CP-9537) ──────────────────────────────────
+    {
+      name: "makerble_list_autopilot_welcome_messages",
+      description:
+        "List the Autopilot welcome messages: the headline and byline at the top of the New Chat page of " +
+        "Autopilot (Makerble's in-app AI assistant), for example \"What would you like to get done?\" over " +
+        "\"Ask a question, create something new, or get more from your work on Makerble.\" Each person sees one " +
+        "of the messages that are on (active), and it stays the same for them all day; with none on, everyone " +
+        "sees the default above. {time_of_day} in either line shows as \"this morning\", \"this afternoon\" or " +
+        "\"this evening\" in the reader's own time. Each message has headline (up to 120 characters), byline (up " +
+        "to 200, optional), position (the order in Site Overview) and active. Returns the paginated list. Only " +
+        "Makerble staff with System Access at Marketing or Admin level can use the welcome message tools; anyone " +
+        "else gets 403. The same settings are in Site Overview › AI Agents › Autopilot welcome messages.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only messages changed after this ISO 8601 time" },
+        },
+      },
+      handler: (p) => get("/autopilot_welcome_messages", p),
+    },
+
+    {
+      name: "makerble_save_autopilot_welcome_message",
+      description:
+        "Create or change an Autopilot welcome message: a headline and byline for the Autopilot New Chat page " +
+        "(see makerble_list_autopilot_welcome_messages). Give id to change one, leaving out any setting that " +
+        "stays the same; leave id out to create one, giving at least headline. {time_of_day} is the only token " +
+        "allowed, e.g. \"What would you like to get done {time_of_day}?\"; write it where \"this morning\" would " +
+        "read naturally. Set active to false to stop showing it without deleting it, or change position to " +
+        "reorder. Every change is kept as a version, attributed to you. Returns the message, or { errors } " +
+        "explaining what to fix. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The message to change. Leave out to create one." },
+          headline: { type: "string", description: "Up to 120 characters" },
+          byline: { type: "string", description: "Up to 200 characters; an empty string for none" },
+          position: { type: "number" },
+          active: { type: "boolean" },
+        },
+      },
+      handler: ({ id, ...autopilot_welcome_message }) =>
+        id
+          ? patch(`/autopilot_welcome_messages/${id}`, { autopilot_welcome_message })
+          : post("/autopilot_welcome_messages", { autopilot_welcome_message }),
+    },
+
+    {
+      name: "makerble_delete_autopilot_welcome_message",
+      description:
+        "Delete an Autopilot welcome message, so the New Chat page stops showing it. Its history is kept. To " +
+        "stop showing one for now, set active to false with makerble_save_autopilot_welcome_message instead. " +
+        "Confirm with the user first. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/autopilot_welcome_messages/${id}`),
     },
 
     // ── Guidance Panels ───────────────────────────────────────────────────────
