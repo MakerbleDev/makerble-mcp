@@ -5085,11 +5085,22 @@ export function buildTools(api) {
         "words), display_format ('number' or 'percentage'), decimal_places, unit_label and result_kind: " +
         "'additive' (only + and − of trackers that add up; adds up across periods) or 'snapshot' (each " +
         "timeframe worked out from its own totals). Only an Organisation's editors and reporters, and its " +
-        "project managers, can see them.",
+        "project managers, can see them. To see which Formula Trackers depend on a metric (for example " +
+        "before changing or archiving it), pass metric_type and metric_id: only the Formula Trackers whose " +
+        "formula uses that metric, or a filtered version of it, are returned. A metric the Organisation's " +
+        "formulas can't use gives a not-found error.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "The Organisation (Charity) ID" },
+          metric_type: {
+            type: "string",
+            enum: ["Change", "Indicator", "CohortTracker", "WorkflowTracker", "FilteredMetric", "FormulaTracker"],
+            description:
+              "With metric_id: the kind of metric. Change = Activity or Engagement tracker, Indicator = " +
+              "Achievement or Numerical tracker, FilteredMetric = a filtered version of a metric.",
+          },
+          metric_id: { type: "number", description: "With metric_type: the metric's ID" },
           page: { type: "number" },
           per_page: { type: "number" },
           last_synced_datetime: { type: "string" },
