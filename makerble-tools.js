@@ -5947,11 +5947,13 @@ export function buildTools(api) {
         "audience, Contact Form (Beneficiary Category), project, project status (Beneficiary State), surveys " +
         "(Story Categories) with any wave, and send_emails (whether a confirmation email goes to that person). " +
         "Includes deactivated Signup Pages. Use makerble_get_signup_page_offline_definition for one Signup Page's " +
-        "fields and full Send Emails settings. Paginated; use last_synced_datetime for incremental sync.",
+        "fields and full Send Emails settings. To find a Signup Page by name, pass search (part of the name, any " +
+        "case), as the search box on Manage Signup Pages does. Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "Only this organisation's Signup Pages." },
+          search: { type: "string", description: "Only Signup Pages whose name contains this text, in any case." },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, max 200." },
           last_synced_datetime: { type: "string", description: "Only Signup Pages changed after this ISO 8601 time." },
