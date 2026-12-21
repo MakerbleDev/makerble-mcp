@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 450 Makerble MCP tool definitions.
+ * All 451 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -2331,11 +2331,16 @@ export function buildTools(api) {
         "can_edit is true when you can change or delete it with makerble_save_filter or makerble_delete_saved_filter. " +
         "Returns { page, page_size, page_count, total_count, data: [{ id, name, type, organisation_id, shared, " +
         "visibility, team_ids, custom_list_view_ids, custom_list_view_id, custom_list_view_name, project_ids, can_add_shortcut, can_edit, " +
-        "who_can_edit, editor_ids, created_at, updated_at }] }, by name.",
+        "who_can_edit, editor_ids, created_at, updated_at }] }, by name. With type projects it lists saved Project " +
+        "Filters instead: the filters a Workspace assembler (Project Automation) uses to choose its Projects.",
       inputSchema: {
         type: "object",
         properties: {
-          type: { type: "string", enum: ["contacts", "events", "cases"], description: "Only Saved Filters of this kind." },
+          type: {
+            type: "string",
+            enum: ["contacts", "events", "cases", "projects"],
+            description: "Only Saved Filters of this kind. Without it, contacts, events and cases filters are listed; pass projects for saved Project Filters.",
+          },
           page: { type: "number" },
           per_page: { type: "number" },
           last_synced_datetime: { type: "string" },
@@ -2408,13 +2413,19 @@ export function buildTools(api) {
         "always kept. custom_list_view_id is the older single-table form (null for none); custom_list_view_ids wins " +
         "if both are sent. Colleagues who can't see a table get the default columns. Everyone in editor_ids must be in the " +
         "filter's organisation. Returns the Saved Filter as makerble_get_saved_filter does; if something is wrong, the " +
-        "error lists every problem.",
+        "error lists every problem. " +
+        "type projects saves a Project Filter, which a Workspace assembler (Project Automation) uses to pick the " +
+        "Projects it sets up. Its criteria can name only the organisation's Project Categories, Dropdown (Ratio Set) " +
+        "answers and Custom Fields, from makerble_list_project_filter_fields: { project_category_ids: [\"3\"], " +
+        "sub_ratio_ids: [\"41\"], custom_field_value_hash: { \"9\": \"Lottery\" } }. A Project matches when it is in " +
+        "one of the Project Categories, has every answer listed, and matches each Custom Field (text to find, " +
+        "{ min, max } for a number, { from, to } for a date).",
       inputSchema: {
         type: "object",
         properties: {
           id: { type: "number", description: "A Saved Filter to change. Leave out to create one." },
           name: { type: "string", description: "What people see in the Saved Filters list." },
-          type: { type: "string", enum: ["contacts", "events", "cases"], description: "What it filters. Creating only." },
+          type: { type: "string", enum: ["contacts", "events", "cases", "projects"], description: "What it filters. Creating only." },
           organisation_id: { type: "number", description: "The organisation (charity) it belongs to. Creating only; needed if you are in several." },
           criteria: { type: "object", description: "The filter settings, in the shape the page's filters send them." },
           shared: { type: "boolean", description: "Older form of visibility: true is colleagues, false is only_me. visibility wins if both are sent." },
@@ -2442,6 +2453,25 @@ export function buildTools(api) {
         },
       },
       handler: ({ id, ...body }) => (id ? patch(`/saved_filters/${id}`, body) : post("/saved_filters", body)),
+    },
+
+    {
+      name: "makerble_list_project_filter_fields",
+      description:
+        "List what a saved Project Filter in one organisation (charity) can name: its Project Categories, and the " +
+        "Dropdown questions (Ratio Sets, with their answers) and other Custom Fields asked on them, as the Filter " +
+        "Projects panel on the Projects page offers them. Use the ids in makerble_save_filter with type projects, for " +
+        "example to make the filter a Workspace assembler (Project Automation) needs: project_category_ids, " +
+        "sub_ratio_ids (answer ids) and custom_field_value_hash (keyed by Custom Field id). " +
+        "Returns { organisation_id, project_categories: [{ id, name }], ratio_sets: [{ id, name, answers: [{ id, name }] }], " +
+        "custom_fields: [{ id, name, data_type }] }.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The organisation (charity). Needed only if you are in several." },
+        },
+      },
+      handler: (p) => get("/project_filter_fields", p),
     },
 
     {
