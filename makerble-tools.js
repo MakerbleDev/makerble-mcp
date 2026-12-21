@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 454 Makerble MCP tool definitions.
+ * All 457 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -9644,6 +9644,84 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => del(`/autopilot_welcome_messages/${id}`),
+    },
+
+    // ── Autopilot example prompts (CP-9537) ───────────────────────────────────
+    {
+      name: "makerble_list_autopilot_example_prompts",
+      description:
+        "List the Autopilot example prompts, and what their settings may hold. These are the suggested " +
+        "questions Autopilot (Makerble's in-app AI assistant) offers as buttons on its New Chat page and in an " +
+        "empty chat window, for example \"Find quiet participants\", which sends \"Which participants haven't " +
+        "attended an event recently?\". Each person is offered up to three (four in the chat window) of the " +
+        "prompts that are on (active) and aimed at them, the same ones all day. Each prompt has: name (the " +
+        "button, up to 80 characters), prompt (the message it sends, up to 1000), context (notes for whoever " +
+        "edits it), category (find_out, create or improve, or null), user_roles (role keys; a prompt with roles " +
+        "is shown only to people who hold at least one of them in their organisation, and none means everyone), " +
+        "component_ids (Components such as Events; an organisation with a contract or order sees the prompt only " +
+        "if one of them is in its contracts or orders, and none means any organisation), position (the order), " +
+        "active and usage_count (chats started from it). Returns { example_prompts: the paginated list, options: " +
+        "{ categories, user_roles (each a key and its name in Makerble), components (id and name) } }. Only " +
+        "Makerble staff with System Access at Marketing or Admin level, using their own token, can use the " +
+        "example prompt tools; anyone else, and an API key, gets 403. The same settings are in Site Overview › " +
+        "AI Agents › Autopilot example prompts.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only prompts changed after this ISO 8601 time" },
+        },
+      },
+      handler: async (p) => ({
+        example_prompts: await get("/autopilot_example_prompts", p),
+        options: await get("/autopilot_example_prompts/options"),
+      }),
+    },
+
+    {
+      name: "makerble_save_autopilot_example_prompt",
+      description:
+        "Create or change an Autopilot example prompt: a suggested question on the Autopilot New Chat page " +
+        "(see makerble_list_autopilot_example_prompts for what each setting means and the allowed values). Give " +
+        "id to change one, leaving out any setting that stays the same; leave id out to create one, giving at " +
+        "least name and prompt. Workflow: list the prompts first, check the options for valid user_roles and " +
+        "component_ids, then save. user_roles: [] or component_ids: [] aims it at everyone again; leaving them " +
+        "out keeps them as they are. Set active to false to stop offering it without deleting it, or change " +
+        "position to reorder. Every change is kept as a version, attributed to you. Returns the prompt, or " +
+        "{ errors } explaining what to fix. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The prompt to change. Leave out to create one." },
+          name: { type: "string", description: "The button, up to 80 characters, e.g. Find quiet participants" },
+          prompt: { type: "string", description: "What the button sends to Autopilot, up to 1000 characters" },
+          context: { type: "string", description: "Notes for whoever edits the prompt; not shown to users" },
+          category: { type: "string", enum: ["find_out", "create", "improve", ""], description: "Find out, Create or Improve; an empty string for none" },
+          user_roles: { type: "array", items: { type: "string" }, description: "Keys from options.user_roles; [] for everyone" },
+          component_ids: { type: "array", items: { type: "number" }, description: "IDs from options.components; [] for any organisation" },
+          position: { type: "number" },
+          active: { type: "boolean" },
+        },
+      },
+      handler: ({ id, ...autopilot_example_prompt }) =>
+        id
+          ? patch(`/autopilot_example_prompts/${id}`, { autopilot_example_prompt })
+          : post("/autopilot_example_prompts", { autopilot_example_prompt }),
+    },
+
+    {
+      name: "makerble_delete_autopilot_example_prompt",
+      description:
+        "Delete an Autopilot example prompt, so Autopilot stops offering it straight away. Chats started from it " +
+        "are kept. To stop offering one for now, set active to false with makerble_save_autopilot_example_prompt " +
+        "instead. Confirm with the user first. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/autopilot_example_prompts/${id}`),
     },
 
     // ── Guidance Panels ───────────────────────────────────────────────────────
