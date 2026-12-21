@@ -3249,21 +3249,32 @@ export function buildTools(api) {
     {
       name: "makerble_update_survey_campaign_settings",
       description:
-        "Change a Survey Campaign's (Project Story Category's) settings, as its Settings page does. " +
-        "force_interval is 'Force colleagues to select an interval': when true and the campaign has intervals " +
-        "(Waves), every story, survey invitation, shared link and automation for it must name an interval. " +
-        "New Survey Campaigns start with it on. Needs Project Editor (Project Manager) or Organisation Editor " +
-        "access. Get project_story_category_id from makerble_list_survey_campaigns. Returns the updated campaign.",
+        "Change a Survey Campaign's (Project Story Category's) settings. Send force_interval, active or both.\n" +
+        "force_interval is 'Force colleagues to select an interval', as the campaign's Settings page has it: when true " +
+        "and the campaign has intervals (Waves), every story, survey invitation, shared link and automation for it must " +
+        "name an interval. New Survey Campaigns start with it on.\n" +
+        "active deactivates (false) or reactivates (true) the campaign, as Deactivate and Reactivate do on its card on " +
+        "Active surveys or a Project's Surveys page. A deactivated campaign stops collecting responses (is_stopped: true) " +
+        "and the Progress Board created automatically for that Survey on that Project is archived; Progress Boards built " +
+        "by hand are not changed. Use it instead of makerble_remove_survey_from_project when the campaign already has " +
+        "responses. Confirm with the user before deactivating.\n" +
+        "Needs Project Editor (Project Manager) or Organisation Editor (Organisation Admin) access; others get 403. " +
+        "Get project_story_category_id from makerble_list_survey_campaigns. Returns the updated campaign.",
       inputSchema: {
         type: "object",
         properties: {
           project_story_category_id: { type: "number", description: "The Survey Campaign (Project Story Category) ID" },
           force_interval: { type: "boolean", description: "Force colleagues to select an interval" },
+          active: { type: "boolean", description: "false deactivates the Survey Campaign, true reactivates it" },
         },
-        required: ["project_story_category_id", "force_interval"],
+        required: ["project_story_category_id"],
       },
-      handler: ({ project_story_category_id, force_interval }) =>
-        patch(`/project_story_categories/${project_story_category_id}`, { force_interval }),
+      handler: ({ project_story_category_id, force_interval, active }) => {
+        const body = {};
+        if (force_interval !== undefined) body.force_interval = force_interval;
+        if (active !== undefined) body.active = active;
+        return patch(`/project_story_categories/${project_story_category_id}`, body);
+      },
     },
 
     {
@@ -3276,7 +3287,7 @@ export function buildTools(api) {
         "It is refused (422, with the reason in error) while anything in the Project depends on the campaign: survey " +
         "responses (Stories) recorded with it in that Project, saved draft responses, Events in the Project that use it, " +
         "Survey Invitations sent for it, or it being the Project's default survey. The campaign can then only be " +
-        "deactivated, which this tool doesn't do.\n" +
+        "deactivated, with makerble_update_survey_campaign_settings (active: false).\n" +
         "Who may do it: a Project Editor (Manager) of the Project or an Organisation Editor (Admin); others get 403.\n" +
         "Workflow: find the campaign with makerble_list_survey_campaigns (project_id and story_category_id identify it), " +
         "confirm with the user which Survey and Project, then call this. Returns {id, project_id, story_category_id, removed}.",
