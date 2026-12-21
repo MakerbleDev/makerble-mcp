@@ -13295,7 +13295,10 @@ export function buildTools(api) {
         "paused). Organisation editors and observers can see them; Contact Automations also show to Project " +
         "Managers of their Project. To find which automations add a particular Flag to Contacts (as the Manage " +
         "Flags page's 'Automations that add this flag automatically' column does), give flag_id: only Contact " +
-        "Automations are returned. Flag ids are in makerble_get_automation_options kind 'contact'.",
+        "Automations are returned. Flag ids are in makerble_get_automation_options kind 'contact'. To find which " +
+        "automations send a particular Survey (Story Category), as a Survey Campaign's Automations tab does, give " +
+        "story_category_id (with project_id for one Survey Campaign): only Contact Automations whose Send Survey to " +
+        "Contacts or Send 360° Survey action sends that Survey are returned.",
       inputSchema: {
         type: "object",
         properties: {
@@ -13303,18 +13306,22 @@ export function buildTools(api) {
           charity_id: { type: "number", description: "The Organisation (Charity) ID (filters Project Automations and Templates)" },
           project_id: { type: "number", description: "Only Contact Automations on this Project" },
           flag_id: { type: "number", description: "Only Contact Automations whose actions add this Flag (implies kind 'contact')" },
+          story_category_id: {
+            type: "number",
+            description: "Only Contact Automations that send this Survey (Story Category) to Contacts (implies kind 'contact')",
+          },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, at most 200" },
         },
       },
-      handler: async ({ kind, charity_id, project_id, flag_id, page, per_page }) => {
+      handler: async ({ kind, charity_id, project_id, flag_id, story_category_id, page, per_page }) => {
         const paging = { page, per_page };
         const lists = {
-          contact: () => get("/contact_automations", { project_id, flag_id, ...paging }),
+          contact: () => get("/contact_automations", { project_id, flag_id, story_category_id, ...paging }),
           project: () => get("/project_automations", { charity_id, ...paging }),
           template: () => get("/automation_templates", { charity_id, ...paging }),
         };
-        if (flag_id) return lists.contact();
+        if (flag_id || story_category_id) return lists.contact();
         if (kind) return lists[kind]();
         const [contact_automations, project_automations, automation_templates] = await Promise.all(
           [lists.contact(), lists.project(), lists.template()]
