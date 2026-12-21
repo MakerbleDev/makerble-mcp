@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 451 Makerble MCP tool definitions.
+ * All 463 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -5115,11 +5115,22 @@ export function buildTools(api) {
         "words), display_format ('number' or 'percentage'), decimal_places, unit_label and result_kind: " +
         "'additive' (only + and − of trackers that add up; adds up across periods) or 'snapshot' (each " +
         "timeframe worked out from its own totals). Only an Organisation's editors and reporters, and its " +
-        "project managers, can see them.",
+        "project managers, can see them. To see which Formula Trackers depend on a metric (for example " +
+        "before changing or archiving it), pass metric_type and metric_id: only the Formula Trackers whose " +
+        "formula uses that metric, or a filtered version of it, are returned. A metric the Organisation's " +
+        "formulas can't use gives a not-found error.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "The Organisation (Charity) ID" },
+          metric_type: {
+            type: "string",
+            enum: ["Change", "Indicator", "CohortTracker", "WorkflowTracker", "FilteredMetric", "FormulaTracker"],
+            description:
+              "With metric_id: the kind of metric. Change = Activity or Engagement tracker, Indicator = " +
+              "Achievement or Numerical tracker, FilteredMetric = a filtered version of a metric.",
+          },
+          metric_id: { type: "number", description: "With metric_type: the metric's ID" },
           page: { type: "number" },
           per_page: { type: "number" },
           last_synced_datetime: { type: "string" },
@@ -5977,11 +5988,13 @@ export function buildTools(api) {
         "audience, Contact Form (Beneficiary Category), project, project status (Beneficiary State), surveys " +
         "(Story Categories) with any wave, and send_emails (whether a confirmation email goes to that person). " +
         "Includes deactivated Signup Pages. Use makerble_get_signup_page_offline_definition for one Signup Page's " +
-        "fields and full Send Emails settings. Paginated; use last_synced_datetime for incremental sync.",
+        "fields and full Send Emails settings. To find a Signup Page by name, pass search (part of the name, any " +
+        "case), as the search box on Manage Signup Pages does. Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "Only this organisation's Signup Pages." },
+          search: { type: "string", description: "Only Signup Pages whose name contains this text, in any case." },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, max 200." },
           last_synced_datetime: { type: "string", description: "Only Signup Pages changed after this ISO 8601 time." },
@@ -8353,7 +8366,7 @@ export function buildTools(api) {
       description:
         "List the signed-in user's Wishlist › What's new (the gift icon): the \"What's new in Makerble\" " +
         "Announcements that have gone live for them, and scheduled ones still to start that they can read early, " +
-        "newest first by start date, with whether they have seen each one. Use it " +
+        "most recently written first (not by start date), with whether they have seen each one. Use it " +
         "when someone asks what's new in Makerble, what they have missed, or about a recent feature. Only " +
         "Makerble's own announcements for an audience the user is in are listed, never an Organisation's, " +
         "Workspace's or Team's. Listing them doesn't mark them seen; the user still gets an unseen one in the " +
@@ -8643,7 +8656,9 @@ export function buildTools(api) {
         "live; only a live tour is shown to anyone. auto_prompt offers it once, the first time someone opens its page. Each " +
         "stop is one of the stops Welcome Tours use (stop_key) and shows Makerble's default_title and default_body " +
         "unless it has its own title or body. Makerble staff (System Access) only; anyone else gets 403. Returns " +
-        "each tour with its stops in order.",
+        "each tour with its stops in order, and its launch_url: a link that starts the tour from its first stop " +
+        "for whoever opens it, while the tour is live. Put launch_url in a user guide article, an email, an " +
+        "announcement or a chat reply to let someone take the tour.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8710,7 +8725,8 @@ export function buildTools(api) {
     {
       name: "makerble_get_feature_tour",
       description:
-        "Get one feature tour by id, with its key, name, status, page_key (the Intro that offers it), auto_prompt " +
+        "Get one feature tour by id, with its key, name, status, page_key (the Intro that offers it), auto_prompt, " +
+        "launch_url (a link that starts the tour for whoever opens it, while it is live) " +
         "and its stops in order, each with its own title and body (null means Makerble's default_title and " +
         "default_body are shown) and whether it waits for Next or a click (action). Makerble staff only.",
       inputSchema: {
@@ -9408,23 +9424,216 @@ export function buildTools(api) {
       handler: ({ id, user_id }) => post(`/tours/${id}/reminders`, { user_id }),
     },
 
+    // ── Capabilities (CP-9543) ──────────────────────────────────────────────
+    {
+      name: "makerble_list_capabilities",
+      description:
+        "List capabilities (CP-9543), kept by Makerble staff in Site Overview › Platform Content › Capabilities. " +
+        "A capability names one piece of Makerble functionality once (e.g. Contacts, Events, Area of work) and " +
+        "links everything about it: its pages (paths where people create, manage and view it), its Intro " +
+        "(intro_key), promotional and monochrome icons, menu-apps (with the main one), Features, Feature Tours, " +
+        "Feature Launches and, through those launches, their announcements, its own social posts, its Makerble User " +
+        "Guide articles (each in a category such as create or manage), its deep links (each with its url), and the " +
+        "visual assets (AppCards image, GIF and Vimeo videos, App Usage animations and titled Vimeo Videos), the " +
+        "Create menu item whose button it overrides (with that button's headline, description and imagery), and the " +
+        "LLM tools, API v2 endpoints and MCP tools that work with it. has and missing say which completeness " +
+        "checks it passes: intro, tour, user_guide, deep_links, appcards, api and mcp. Use search to find a capability by " +
+        "name, and missing to find the ones that lack something (e.g. missing: user_guide). Use this when " +
+        "preparing launch material or a user guide, to find a feature's links and articles in one place. " +
+        "Makerble staff (System Access) only; anyone else gets 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          search: { type: "string", description: "Only capabilities whose name contains this text, ignoring case" },
+          missing: {
+            type: "string",
+            enum: ["intro", "tour", "user_guide", "deep_links", "appcards", "api", "mcp"],
+            description: "Only capabilities that fail this completeness check",
+          },
+          page: { type: "number" },
+          per_page: { type: "number" },
+          last_synced_datetime: { type: "string", description: "Only capabilities changed after this ISO 8601 time" },
+        },
+      },
+      handler: (p) => get("/capabilities", p),
+    },
+
+    {
+      name: "makerble_get_capability",
+      description:
+        "Get one capability by id: its name, icons' addresses, pages, Intro, menu-app ids (and the main one), " +
+        "Feature, Feature Tour and Feature Launch ids, the announcement ids of its launches, its social post ids, " +
+        "its User Guide articles and deep links (each with category, title or name, and url), its AppCards files and " +
+        "videos, App Usage animations, Videos, Create menu button, its LLM tools, API endpoints and MCP tools, and which completeness checks it has and is missing. Makerble staff only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The capability ID, from makerble_list_capabilities" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/capabilities/${id}`),
+    },
+
+    {
+      name: "makerble_save_capability",
+      description:
+        "Create or update a capability: the record that names one piece of Makerble functionality and links " +
+        "everything about it. Makerble staff (System Access) only.\n\n" +
+        "Without id it creates one: name is needed and must be unique, ignoring case. With id it changes only the " +
+        "fields sent. A list of ids or names (menu_app_ids, feature_ids, feature_tour_ids, feature_launch_ids, " +
+        "llm_tools, api_endpoints, mcp_tools) replaces the whole list; send [] to clear it. pages, " +
+        "user_guide_articles and deep_links work row by row: a row without id is added, a row with id is changed, " +
+        "and { id, _destroy: true } removes it; rows not sent are kept.\n\n" +
+        "Rules: main_menu_app_id must be one of its menu_app_ids (needed only when it has several). intro_key is an " +
+        "Intro from makerble_list_guidance_panels, and an Intro belongs to one capability at most. A page's kind is " +
+        "create (a page, a popup or an option within another flow: say which in note), manage (the index page) or " +
+        "view. A User Guide article's url is https and its category is create, edit, manage, view, add_to, " +
+        "close_reopen or delete. A deep link's name comes from makerble_list_deep_links, at most once each, with " +
+        "category create, manage or view. llm_tools are class names of Makerble's own agent tools (e.g. " +
+        "GetBeneficiaryDetails), api_endpoints are API v2 routes written \"VERB /api/v2/path\" (e.g. \"GET " +
+        "/api/v2/beneficiaries\"), and mcp_tools are names like makerble_create_event; unknown ones are refused " +
+        "with an error naming them. Icons are SVG, PNG or WebP up to 500 KB, sent as { filename, data } with the " +
+        "data in base64.\n\n" +
+        "Visual assets: appcards_image (PNG, JPG, WebP or SVG up to 5 MB) and appcards_gif (a GIF up to 15 MB) are " +
+        "sent the same way; the four appcards_*_url fields and each video's vimeo_url are Vimeo links " +
+        "(https://vimeo.com/<id>, https://vimeo.com/<id>/<hash> or https://player.vimeo.com/video/<id>?h=<hash>). " +
+        "app_usage_animations are names of existing CSS animations (e.g. checklists_journey). videos work row by " +
+        "row like pages.\n\n" +
+        "Create menu button: create_menu_item_id is a Create menu item's id (e.g. contact, event, survey), one " +
+        "capability per item. create_menu_headline and create_menu_description replace the button's own text (null " +
+        "keeps it). create_menu_imagery is what the menu's explainer shows: \"appcards:<video>\" (zero_loop_colour, " +
+        "zero_loop_white, looping_colour or looping_white) for one of its AppCards videos, \"animation:<name>\" " +
+        "for one of its app_usage_animations, or \"video:<id>\" for one of its saved videos; null shows its Intro. " +
+        "Save a new video first, then set create_menu_imagery to it. Its promotional icon becomes the button's icon " +
+        "and the icon on its Intro.\n\n" +
+        "Workflow: search makerble_list_capabilities by name first and update the capability if it exists.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The capability to update. Leave out to create one." },
+          name: { type: "string", description: "The functionality's name as people see it in Makerble, up to 80 characters; unique" },
+          intro_key: { type: ["string", "null"], description: "Its Intro's key, from makerble_list_guidance_panels" },
+          main_menu_app_id: { type: ["number", "null"], description: "Which of its menu-apps is main" },
+          promotional_icon: {
+            type: "object",
+            description: "The multicolour icon used in the Create menu and on the Intro, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          monochrome_icon: {
+            type: "object",
+            description: "The icon used on a Sub Menu, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          remove_promotional_icon: { type: "boolean" },
+          remove_monochrome_icon: { type: "boolean" },
+          pages: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                kind: { type: "string", enum: ["create", "manage", "view"] },
+                path: { type: "string", description: "e.g. /beneficiaries" },
+                note: { type: "string" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          menu_app_ids: { type: "array", items: { type: "number" } },
+          feature_ids: { type: "array", items: { type: "number" } },
+          feature_tour_ids: { type: "array", items: { type: "number" }, description: "From makerble_list_feature_tours" },
+          feature_launch_ids: { type: "array", items: { type: "number" }, description: "From makerble_list_feature_launches" },
+          user_guide_articles: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                category: { type: "string", enum: ["create", "edit", "manage", "view", "add_to", "close_reopen", "delete"] },
+                title: { type: "string" },
+                url: { type: "string" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          deep_links: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                category: { type: "string", enum: ["create", "manage", "view"] },
+                name: { type: "string", description: "From makerble_list_deep_links" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          llm_tools: { type: "array", items: { type: "string" } },
+          api_endpoints: { type: "array", items: { type: "string" } },
+          mcp_tools: { type: "array", items: { type: "string" } },
+          appcards_image: {
+            type: "object",
+            description: "The AppCards static image, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          appcards_gif: {
+            type: "object",
+            description: "The AppCards zero loop colour GIF, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          remove_appcards_image: { type: "boolean" },
+          remove_appcards_gif: { type: "boolean" },
+          appcards_zero_loop_colour_url: { type: ["string", "null"], description: "Vimeo link" },
+          appcards_zero_loop_white_url: { type: ["string", "null"], description: "Vimeo link" },
+          appcards_looping_colour_url: { type: ["string", "null"], description: "Vimeo link" },
+          appcards_looping_white_url: { type: ["string", "null"], description: "Vimeo link" },
+          app_usage_animations: { type: "array", items: { type: "string" }, description: "e.g. checklists_journey" },
+          videos: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                title: { type: "string", description: "Up to 200 characters" },
+                vimeo_url: { type: "string" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          create_menu_item_id: { type: ["string", "null"], description: "A Create menu item's id, e.g. contact" },
+          create_menu_headline: { type: ["string", "null"], description: "Up to 150 characters" },
+          create_menu_description: { type: ["string", "null"], description: "Up to 600 characters" },
+          create_menu_imagery: { type: ["string", "null"], description: "appcards:<video>, animation:<name> or video:<id>" },
+        },
+      },
+      handler: ({ id, ...body }) => (id ? patch(`/capabilities/${id}`, body) : post("/capabilities", body)),
+    },
+
     // ── Social posts (CP-9437) ──────────────────────────────────────────────
     {
       name: "makerble_list_social_posts",
       description:
-        "List social posts (CP-9437): a feature launch's posts for Makerble's own LinkedIn company page, Instagram " +
-        "and X, at most one per channel for each launch, reviewed by Makerble staff in Site Overview › Social " +
-        "posts. They are only ever about Makerble's feature launches (makerble_list_feature_launches), never an " +
-        "organisation's data. Each has its channel (linkedin, instagram or x), copy (body), media (the launch's " +
+        "List social posts (CP-9437): posts for Makerble's own LinkedIn company page, Instagram and X, reviewed by " +
+        "Makerble staff in Site Overview › Social posts. Each is about one of Makerble's feature launches " +
+        "(makerble_list_feature_launches; at most one per channel for each launch) or a capability " +
+        "(makerble_list_capabilities), never an organisation's data. Each has its channel (linkedin, instagram or x), copy (body), media (the launch's " +
         "still_frame, gif or video, an uploaded image, or none) with media_url and alt text, link_url, planned_at " +
         "and status: draft, approved, scheduled, published or failed. Posts come by planned time, those without " +
-        "one last. Narrow them with feature_launch_id, channel, status or week (any date in the week; weeks start " +
+        "one last. Narrow them with feature_launch_id, capability_id, channel, status or week (any date in the week; weeks start " +
         "on Monday). Send id to get one post. Makerble staff (System Access) only; anyone else gets 403.",
       inputSchema: {
         type: "object",
         properties: {
           id: { type: "number", description: "One social post to get. Leave out to list them." },
           feature_launch_id: { type: "number", description: "Only this feature launch's posts, from makerble_list_feature_launches" },
+          capability_id: { type: "number", description: "Only the posts about this capability, from makerble_list_capabilities" },
           channel: { type: "string", enum: ["linkedin", "instagram", "x"] },
           status: { type: "string", enum: ["draft", "approved", "scheduled", "published", "failed"] },
           week: { type: "string", description: "Only posts planned in the week holding this date (YYYY-MM-DD)" },
@@ -9439,11 +9648,13 @@ export function buildTools(api) {
     {
       name: "makerble_save_social_post",
       description:
-        "Create or update a draft social post for a feature launch, for Makerble's LinkedIn company page, " +
+        "Create or update a draft social post about a feature launch or a capability, for Makerble's LinkedIn " +
+        "company page, " +
         "Instagram or X. Makerble staff (System Access) only. This only ever writes drafts: it never approves, " +
         "schedules or publishes, so a person reviews every post in Site Overview › Social posts.\n\n" +
-        "Without id it creates one: feature_launch_id, channel and body are needed, and a launch can have one post " +
-        "per channel. With id it changes only the fields sent (send null or an empty string to clear one); the " +
+        "Without id it creates one: channel and body are needed, with either feature_launch_id or capability_id " +
+        "(not both). A launch can have one post per channel; a capability can have several. A capability's post " +
+        "can use media image or none only. With id it changes only the fields sent (send null or an empty string to clear one); the " +
         "channel never changes, and changing an approved post sends it back to draft. A published post can't be " +
         "changed.\n\n" +
         "Channel rules: x is at most 280 characters, counting a link as 23 after a space. instagram is for Major " +
@@ -9465,6 +9676,7 @@ export function buildTools(api) {
         properties: {
           id: { type: "number", description: "The social post to update. Leave out to create one." },
           feature_launch_id: { type: "number", description: "For a new post: the feature launch, from makerble_list_feature_launches" },
+          capability_id: { type: "number", description: "For a new post instead of feature_launch_id: the capability, from makerble_list_capabilities" },
           channel: { type: "string", enum: ["linkedin", "instagram", "x"], description: "For a new post only" },
           body: { type: "string", description: "The post's copy, within the channel's limit" },
           media: { type: "string", enum: ["none", "still_frame", "gif", "video", "image"] },
@@ -9596,6 +9808,215 @@ export function buildTools(api) {
       handler: ({ id }) => del(`/autopilot_next_steps/${id}`),
     },
 
+    // ── Autopilot welcome messages (CP-9537) ──────────────────────────────────
+    {
+      name: "makerble_list_autopilot_welcome_messages",
+      description:
+        "List the Autopilot welcome messages: the headline and byline at the top of the New Chat page of " +
+        "Autopilot (Makerble's in-app AI assistant), for example \"What would you like to get done?\" over " +
+        "\"Ask a question, create something new, or get more from your work on Makerble.\" Each person sees one " +
+        "of the messages that are on (active), and it stays the same for them all day; with none on, everyone " +
+        "sees the default above. {time_of_day} in either line shows as \"this morning\", \"this afternoon\" or " +
+        "\"this evening\" in the reader's own time. Each message has headline (up to 120 characters), byline (up " +
+        "to 200, optional), position (the order in Site Overview) and active. Returns the paginated list. Only " +
+        "Makerble staff with System Access at Marketing or Admin level can use the welcome message tools; anyone " +
+        "else gets 403. The same settings are in Site Overview › AI Agents › Autopilot welcome messages.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only messages changed after this ISO 8601 time" },
+        },
+      },
+      handler: (p) => get("/autopilot_welcome_messages", p),
+    },
+
+    {
+      name: "makerble_save_autopilot_welcome_message",
+      description:
+        "Create or change an Autopilot welcome message: a headline and byline for the Autopilot New Chat page " +
+        "(see makerble_list_autopilot_welcome_messages). Give id to change one, leaving out any setting that " +
+        "stays the same; leave id out to create one, giving at least headline. {time_of_day} is the only token " +
+        "allowed, e.g. \"What would you like to get done {time_of_day}?\"; write it where \"this morning\" would " +
+        "read naturally. Set active to false to stop showing it without deleting it, or change position to " +
+        "reorder. Every change is kept as a version, attributed to you. Returns the message, or { errors } " +
+        "explaining what to fix. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The message to change. Leave out to create one." },
+          headline: { type: "string", description: "Up to 120 characters" },
+          byline: { type: "string", description: "Up to 200 characters; an empty string for none" },
+          position: { type: "number" },
+          active: { type: "boolean" },
+        },
+      },
+      handler: ({ id, ...autopilot_welcome_message }) =>
+        id
+          ? patch(`/autopilot_welcome_messages/${id}`, { autopilot_welcome_message })
+          : post("/autopilot_welcome_messages", { autopilot_welcome_message }),
+    },
+
+    {
+      name: "makerble_delete_autopilot_welcome_message",
+      description:
+        "Delete an Autopilot welcome message, so the New Chat page stops showing it. Its history is kept. To " +
+        "stop showing one for now, set active to false with makerble_save_autopilot_welcome_message instead. " +
+        "Confirm with the user first. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/autopilot_welcome_messages/${id}`),
+    },
+
+    // ── Autopilot example prompts (CP-9537) ───────────────────────────────────
+    {
+      name: "makerble_list_autopilot_example_prompts",
+      description:
+        "List the Autopilot example prompts, and what their settings may hold. These are the suggested " +
+        "questions Autopilot (Makerble's in-app AI assistant) offers as buttons on its New Chat page and in an " +
+        "empty chat window, for example \"Find quiet participants\", which sends \"Which participants haven't " +
+        "attended an event recently?\". Each person is offered up to three (four in the chat window) of the " +
+        "prompts that are on (active) and aimed at them, the same ones all day. Each prompt has: name (the " +
+        "button, up to 80 characters), prompt (the message it sends, up to 1000), context (notes for whoever " +
+        "edits it), category (find_out, create or improve, or null), user_roles (role keys; a prompt with roles " +
+        "is shown only to people who hold at least one of them in their organisation, and none means everyone), " +
+        "component_ids (Components such as Events; an organisation with a contract or order sees the prompt only " +
+        "if one of them is in its contracts or orders, and none means any organisation), position (the order), " +
+        "active and usage_count (chats started from it). Returns { example_prompts: the paginated list, options: " +
+        "{ categories, user_roles (each a key and its name in Makerble), components (id and name) } }. Only " +
+        "Makerble staff with System Access at Marketing or Admin level, using their own token, can use the " +
+        "example prompt tools; anyone else, and an API key, gets 403. The same settings are in Site Overview › " +
+        "AI Agents › Autopilot example prompts.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only prompts changed after this ISO 8601 time" },
+        },
+      },
+      handler: async (p) => ({
+        example_prompts: await get("/autopilot_example_prompts", p),
+        options: await get("/autopilot_example_prompts/options"),
+      }),
+    },
+
+    {
+      name: "makerble_save_autopilot_example_prompt",
+      description:
+        "Create or change an Autopilot example prompt: a suggested question on the Autopilot New Chat page " +
+        "(see makerble_list_autopilot_example_prompts for what each setting means and the allowed values). Give " +
+        "id to change one, leaving out any setting that stays the same; leave id out to create one, giving at " +
+        "least name and prompt. Workflow: list the prompts first, check the options for valid user_roles and " +
+        "component_ids, then save. user_roles: [] or component_ids: [] aims it at everyone again; leaving them " +
+        "out keeps them as they are. Set active to false to stop offering it without deleting it, or change " +
+        "position to reorder. Every change is kept as a version, attributed to you. Returns the prompt, or " +
+        "{ errors } explaining what to fix. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The prompt to change. Leave out to create one." },
+          name: { type: "string", description: "The button, up to 80 characters, e.g. Find quiet participants" },
+          prompt: { type: "string", description: "What the button sends to Autopilot, up to 1000 characters" },
+          context: { type: "string", description: "Notes for whoever edits the prompt; not shown to users" },
+          category: { type: "string", enum: ["find_out", "create", "improve", ""], description: "Find out, Create or Improve; an empty string for none" },
+          user_roles: { type: "array", items: { type: "string" }, description: "Keys from options.user_roles; [] for everyone" },
+          component_ids: { type: "array", items: { type: "number" }, description: "IDs from options.components; [] for any organisation" },
+          position: { type: "number" },
+          active: { type: "boolean" },
+        },
+      },
+      handler: ({ id, ...autopilot_example_prompt }) =>
+        id
+          ? patch(`/autopilot_example_prompts/${id}`, { autopilot_example_prompt })
+          : post("/autopilot_example_prompts", { autopilot_example_prompt }),
+    },
+
+    {
+      name: "makerble_delete_autopilot_example_prompt",
+      description:
+        "Delete an Autopilot example prompt, so Autopilot stops offering it straight away. Chats started from it " +
+        "are kept. To stop offering one for now, set active to false with makerble_save_autopilot_example_prompt " +
+        "instead. Confirm with the user first. System Access at Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => del(`/autopilot_example_prompts/${id}`),
+    },
+
+    // ── Autopilot maker cards (CP-9537) ───────────────────────────────────────
+    {
+      name: "makerble_list_autopilot_maker_cards",
+      description:
+        "List the Autopilot Maker Cards, and what their settings may hold. Autopilot is Makerble's in-app AI " +
+        "assistant; its New Chat page shows a card for each maker it can hand over to (SurveyMaker, SpaceMaker " +
+        "and so on), four at a time with arrows to page through the rest. Each person sees the cards for the " +
+        "makers they may use that are aimed at them. A card only hides or shows a suggestion: it never changes " +
+        "who may use a maker. Each card has: name and maker_name (the maker, set in Makerble, not here), " +
+        "user_description (one sentence under the name, up to 120 characters), icon (a Font Awesome 4 icon name " +
+        "without the fa- prefix, e.g. list-alt), icon_image_url (an uploaded icon shown instead of icon, or null), " +
+        "starter_prompt (the message the card sends to Autopilot; the maker's name when empty), menu_module (a " +
+        "Create menu section key; the card takes that section's colour, given as menu_tint), user_roles (role " +
+        "keys; a card with roles is shown only to people who hold at least one of them in their organisation, and " +
+        "none means everyone) and component_ids (Components such as Events; an organisation with a contract or " +
+        "order sees the card only if one of them is in its contracts or orders, and none means any " +
+        "organisation). Cards are in name order. Returns { maker_cards: the paginated list, options: " +
+        "{ menu_modules (key, label and tint of each Create menu section), user_roles (each a key and its name in " +
+        "Makerble), components (id and name) } }. Only Makerble staff with System Access at Marketing or Admin " +
+        "level, using their own token, can use the maker card tools; anyone else, and an API key, gets 403. The " +
+        "same settings are in Site Overview › AI Agents › Autopilot maker cards.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only cards changed after this ISO 8601 time" },
+        },
+      },
+      handler: async (p) => ({
+        maker_cards: await get("/autopilot_maker_cards", p),
+        options: await get("/autopilot_maker_cards/options"),
+      }),
+    },
+
+    {
+      name: "makerble_update_autopilot_maker_card",
+      description:
+        "Change an Autopilot Maker Card: how a maker's card on the Autopilot New Chat page looks and who it is " +
+        "shown to (see makerble_list_autopilot_maker_cards for what each setting means and the allowed values). " +
+        "Cards can't be created or deleted here: there is one for each maker. Workflow: list the cards first to " +
+        "find the id, check the options for valid menu_module, user_roles and component_ids, then update. Give " +
+        "only the settings that change; a blank user_description, icon, starter_prompt or menu_module clears it. " +
+        "user_roles: [] or component_ids: [] aims the card at everyone again; leaving them out keeps them as they " +
+        "are. Aiming a card hides or shows the suggestion only: it never changes who may use the maker. This tool " +
+        "can't upload an icon image; that is done in Site Overview › AI Agents › Autopilot maker cards. It can " +
+        "remove one with remove_icon_image: true, so the Font Awesome icon shows again. Every change is kept as a " +
+        "version, attributed to you. Returns the card, or { errors } explaining what to fix. System Access at " +
+        "Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The card to change, from makerble_list_autopilot_maker_cards" },
+          user_description: { type: "string", description: "One sentence under the maker's name, up to 120 characters" },
+          icon: { type: "string", description: "A Font Awesome 4 icon name without the fa- prefix, e.g. list-alt" },
+          starter_prompt: { type: "string", description: "What the card sends to Autopilot; empty for the maker's name" },
+          menu_module: { type: "string", description: "A key from options.menu_modules; sets the card's colour" },
+          user_roles: { type: "array", items: { type: "string" }, description: "Keys from options.user_roles; [] for everyone" },
+          component_ids: { type: "array", items: { type: "number" }, description: "IDs from options.components; [] for any organisation" },
+          remove_icon_image: { type: "boolean", description: "true removes the uploaded icon image" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...autopilot_maker_card }) =>
+        patch(`/autopilot_maker_cards/${id}`, { autopilot_maker_card }),
+    },
+
     // ── Guidance Panels ───────────────────────────────────────────────────────
     {
       name: "makerble_list_guidance_panels",
@@ -9611,6 +10032,7 @@ export function buildTools(api) {
         "(the animation drawn when there is no video, or null), visual (what shows beside the text now: vimeo, " +
         "storyboard, animation, image or none), feature_tour_id and feature_tour_name (the feature tour its " +
         "\"Take the tour\" offers: the live one, otherwise the one most recently updated; null for none), " +
+        "icon_url (the uploaded icon shown beside the eyebrow in place of the coloured square, or null), " +
         "updated_at and updated_by. Only " +
         "Makerble staff with System Access can use the Guidance Panel tools; anyone else gets 403.",
       inputSchema: {
@@ -9730,6 +10152,9 @@ export function buildTools(api) {
         "tour that pointed here; the response's notices names it (e.g. \"Checklists is no longer offered " +
         "here.\"). Only a live tour is shown. It is refused when the chosen tour is live and another live tour " +
         "is already on this Intro: send null first to take that one off, with the user's agreement.\n\n" +
+        "remove_icon: true takes away the Intro's uploaded icon (icon_url), so the coloured square shows again. " +
+        "Uploading an icon needs a file, which this tool can't send: ask a Makerble staff member to upload it in " +
+        "Site Overview › App Intros.\n\n" +
         "A broken rule returns 422 with every message in errors, and nothing is changed: " +
         "fix them and try again. Show the user the new wording before saving it unless they asked you to go " +
         "ahead.",
@@ -9756,6 +10181,7 @@ export function buildTools(api) {
           staff_text: { type: "string", description: "Shown instead of the main action to people who can't use it" },
           user_guide_url: { type: "string", description: "A page in the Makerble User Guide (MCPD space)" },
           vimeo_url: { type: "string", description: "A Vimeo link, or an empty string to remove the video" },
+          remove_icon: { type: "boolean", description: "true takes away the Intro's uploaded icon" },
           storyboard: {
             type: ["object", "null"],
             description: "The Intro's animation (see the rules above), or null to remove it",
@@ -10636,6 +11062,36 @@ export function buildTools(api) {
         required: ["survey_id", "project_ids"],
       },
       handler: ({ survey_id, project_ids }) => post(`/surveys/${survey_id}/projects`, { project_ids }),
+    },
+
+    {
+      name: "makerble_add_survey_to_project_templates",
+      description:
+        "Add a Survey (Story Category) to Project Templates (Project Categories), so every Project made from each " +
+        "Project Template gets it: the Projects it already covers straight away, and new Projects made from it " +
+        "later. This is what adding a Survey on a Project Template's settings page does. Use it instead of " +
+        "makerble_add_survey_to_projects when a Survey is always meant for a particular type of project. Get the " +
+        "Project Template ids from makerble_get_project_form (its project_categories), and the Survey from " +
+        "makerble_search_library, makerble_list_surveys or makerble_create_survey. The Survey must be one the user " +
+        "can see in their library, and the user must be an Admin of each Project Template's organisation. Every " +
+        "Project Template is checked first, so if one is refused (404 naming it) none is changed. A Project " +
+        "Template that already has the Survey is left as it is, and its Projects still get it. When a Project " +
+        "Template covers more than 50 Projects they get the Survey within a few minutes rather than at once. " +
+        "Returns data: survey_id, added_project_category_ids and existing_project_category_ids (those that already had it).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          survey_id: { type: "number", description: "The Survey's (Story Category's) id" },
+          project_category_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "The Project Templates (Project Categories) to add it to",
+          },
+        },
+        required: ["survey_id", "project_category_ids"],
+      },
+      handler: ({ survey_id, project_category_ids }) =>
+        post(`/surveys/${survey_id}/project_categories`, { project_category_ids }),
     },
 
     {
@@ -13325,7 +13781,10 @@ export function buildTools(api) {
         "paused). Organisation editors and observers can see them; Contact Automations also show to Project " +
         "Managers of their Project. To find which automations add a particular Flag to Contacts (as the Manage " +
         "Flags page's 'Automations that add this flag automatically' column does), give flag_id: only Contact " +
-        "Automations are returned. Flag ids are in makerble_get_automation_options kind 'contact'.",
+        "Automations are returned. Flag ids are in makerble_get_automation_options kind 'contact'. To find which " +
+        "automations send a particular Survey (Story Category), as a Survey Campaign's Automations tab does, give " +
+        "story_category_id (with project_id for one Survey Campaign): only Contact Automations whose Send Survey to " +
+        "Contacts or Send 360° Survey action sends that Survey are returned.",
       inputSchema: {
         type: "object",
         properties: {
@@ -13333,18 +13792,22 @@ export function buildTools(api) {
           charity_id: { type: "number", description: "The Organisation (Charity) ID (filters Project Automations and Templates)" },
           project_id: { type: "number", description: "Only Contact Automations on this Project" },
           flag_id: { type: "number", description: "Only Contact Automations whose actions add this Flag (implies kind 'contact')" },
+          story_category_id: {
+            type: "number",
+            description: "Only Contact Automations that send this Survey (Story Category) to Contacts (implies kind 'contact')",
+          },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, at most 200" },
         },
       },
-      handler: async ({ kind, charity_id, project_id, flag_id, page, per_page }) => {
+      handler: async ({ kind, charity_id, project_id, flag_id, story_category_id, page, per_page }) => {
         const paging = { page, per_page };
         const lists = {
-          contact: () => get("/contact_automations", { project_id, flag_id, ...paging }),
+          contact: () => get("/contact_automations", { project_id, flag_id, story_category_id, ...paging }),
           project: () => get("/project_automations", { charity_id, ...paging }),
           template: () => get("/automation_templates", { charity_id, ...paging }),
         };
-        if (flag_id) return lists.contact();
+        if (flag_id || story_category_id) return lists.contact();
         if (kind) return lists[kind]();
         const [contact_automations, project_automations, automation_templates] = await Promise.all(
           [lists.contact(), lists.project(), lists.template()]
