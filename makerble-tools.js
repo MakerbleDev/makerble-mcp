@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 450 Makerble MCP tool definitions.
+ * All 452 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -9564,6 +9564,73 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => del(`/autopilot_next_steps/${id}`),
+    },
+
+    // ── Autopilot maker cards (CP-9537) ───────────────────────────────────────
+    {
+      name: "makerble_list_autopilot_maker_cards",
+      description:
+        "List the Autopilot Maker Cards, and what their settings may hold. Autopilot is Makerble's in-app AI " +
+        "assistant; its New Chat page shows a card for each maker it can hand over to (SurveyMaker, SpaceMaker " +
+        "and so on), four at a time with arrows to page through the rest. Each person sees the cards for the " +
+        "makers they may use that are aimed at them. A card only hides or shows a suggestion: it never changes " +
+        "who may use a maker. Each card has: name and maker_name (the maker, set in Makerble, not here), " +
+        "user_description (one sentence under the name, up to 120 characters), icon (a Font Awesome 4 icon name " +
+        "without the fa- prefix, e.g. list-alt), icon_image_url (an uploaded icon shown instead of icon, or null), " +
+        "starter_prompt (the message the card sends to Autopilot; the maker's name when empty), menu_module (a " +
+        "Create menu section key; the card takes that section's colour, given as menu_tint), user_roles (role " +
+        "keys; a card with roles is shown only to people who hold at least one of them in their organisation, and " +
+        "none means everyone) and component_ids (Components such as Events; an organisation with a contract or " +
+        "order sees the card only if one of them is in its contracts or orders, and none means any " +
+        "organisation). Cards are in name order. Returns { maker_cards: the paginated list, options: " +
+        "{ menu_modules (key, label and tint of each Create menu section), user_roles (each a key and its name in " +
+        "Makerble), components (id and name) } }. Only Makerble staff with System Access at Marketing or Admin " +
+        "level, using their own token, can use the maker card tools; anyone else, and an API key, gets 403. The " +
+        "same settings are in Site Overview › AI Agents › Autopilot maker cards.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          page: { type: "number" },
+          per_page: { type: "number", description: "Up to 200" },
+          last_synced_datetime: { type: "string", description: "Only cards changed after this ISO 8601 time" },
+        },
+      },
+      handler: async (p) => ({
+        maker_cards: await get("/autopilot_maker_cards", p),
+        options: await get("/autopilot_maker_cards/options"),
+      }),
+    },
+
+    {
+      name: "makerble_update_autopilot_maker_card",
+      description:
+        "Change an Autopilot Maker Card: how a maker's card on the Autopilot New Chat page looks and who it is " +
+        "shown to (see makerble_list_autopilot_maker_cards for what each setting means and the allowed values). " +
+        "Cards can't be created or deleted here: there is one for each maker. Workflow: list the cards first to " +
+        "find the id, check the options for valid menu_module, user_roles and component_ids, then update. Give " +
+        "only the settings that change; a blank user_description, icon, starter_prompt or menu_module clears it. " +
+        "user_roles: [] or component_ids: [] aims the card at everyone again; leaving them out keeps them as they " +
+        "are. Aiming a card hides or shows the suggestion only: it never changes who may use the maker. This tool " +
+        "can't upload an icon image; that is done in Site Overview › AI Agents › Autopilot maker cards. It can " +
+        "remove one with remove_icon_image: true, so the Font Awesome icon shows again. Every change is kept as a " +
+        "version, attributed to you. Returns the card, or { errors } explaining what to fix. System Access at " +
+        "Marketing or Admin level only.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The card to change, from makerble_list_autopilot_maker_cards" },
+          user_description: { type: "string", description: "One sentence under the maker's name, up to 120 characters" },
+          icon: { type: "string", description: "A Font Awesome 4 icon name without the fa- prefix, e.g. list-alt" },
+          starter_prompt: { type: "string", description: "What the card sends to Autopilot; empty for the maker's name" },
+          menu_module: { type: "string", description: "A key from options.menu_modules; sets the card's colour" },
+          user_roles: { type: "array", items: { type: "string" }, description: "Keys from options.user_roles; [] for everyone" },
+          component_ids: { type: "array", items: { type: "number" }, description: "IDs from options.components; [] for any organisation" },
+          remove_icon_image: { type: "boolean", description: "true removes the uploaded icon image" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...autopilot_maker_card }) =>
+        patch(`/autopilot_maker_cards/${id}`, { autopilot_maker_card }),
     },
 
     // ── Guidance Panels ───────────────────────────────────────────────────────
