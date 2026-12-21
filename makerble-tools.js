@@ -9404,8 +9404,10 @@ export function buildTools(api) {
         "(intro_key), promotional and monochrome icons, menu-apps (with the main one), Features, Feature Tours, " +
         "Feature Launches and, through those launches, their announcements, its own social posts, its Makerble User " +
         "Guide articles (each in a category such as create or manage), its deep links (each with its url), and the " +
+        "visual assets (AppCards image, GIF and Vimeo videos, App Usage animations and titled Vimeo Videos), the " +
+        "Create menu item whose button it overrides (with that button's headline, description and imagery), and the " +
         "LLM tools, API v2 endpoints and MCP tools that work with it. has and missing say which completeness " +
-        "checks it passes: intro, tour, user_guide, deep_links, api and mcp. Use search to find a capability by " +
+        "checks it passes: intro, tour, user_guide, deep_links, appcards, api and mcp. Use search to find a capability by " +
         "name, and missing to find the ones that lack something (e.g. missing: user_guide). Use this when " +
         "preparing launch material or a user guide, to find a feature's links and articles in one place. " +
         "Makerble staff (System Access) only; anyone else gets 403.",
@@ -9415,7 +9417,7 @@ export function buildTools(api) {
           search: { type: "string", description: "Only capabilities whose name contains this text, ignoring case" },
           missing: {
             type: "string",
-            enum: ["intro", "tour", "user_guide", "deep_links", "api", "mcp"],
+            enum: ["intro", "tour", "user_guide", "deep_links", "appcards", "api", "mcp"],
             description: "Only capabilities that fail this completeness check",
           },
           page: { type: "number" },
@@ -9431,8 +9433,8 @@ export function buildTools(api) {
       description:
         "Get one capability by id: its name, icons' addresses, pages, Intro, menu-app ids (and the main one), " +
         "Feature, Feature Tour and Feature Launch ids, the announcement ids of its launches, its social post ids, " +
-        "its User Guide articles and deep links (each with category, title or name, and url), its LLM tools, API " +
-        "endpoints and MCP tools, and which completeness checks it has and is missing. Makerble staff only.",
+        "its User Guide articles and deep links (each with category, title or name, and url), its AppCards files and " +
+        "videos, App Usage animations, Videos, Create menu button, its LLM tools, API endpoints and MCP tools, and which completeness checks it has and is missing. Makerble staff only.",
       inputSchema: {
         type: "object",
         properties: { id: { type: "number", description: "The capability ID, from makerble_list_capabilities" } },
@@ -9461,6 +9463,18 @@ export function buildTools(api) {
         "/api/v2/beneficiaries\"), and mcp_tools are names like makerble_create_event; unknown ones are refused " +
         "with an error naming them. Icons are SVG, PNG or WebP up to 500 KB, sent as { filename, data } with the " +
         "data in base64.\n\n" +
+        "Visual assets: appcards_image (PNG, JPG, WebP or SVG up to 5 MB) and appcards_gif (a GIF up to 15 MB) are " +
+        "sent the same way; the four appcards_*_url fields and each video's vimeo_url are Vimeo links " +
+        "(https://vimeo.com/<id>, https://vimeo.com/<id>/<hash> or https://player.vimeo.com/video/<id>?h=<hash>). " +
+        "app_usage_animations are names of existing CSS animations (e.g. checklists_journey). videos work row by " +
+        "row like pages.\n\n" +
+        "Create menu button: create_menu_item_id is a Create menu item's id (e.g. contact, event, survey), one " +
+        "capability per item. create_menu_headline and create_menu_description replace the button's own text (null " +
+        "keeps it). create_menu_imagery is what the menu's explainer shows: \"appcards:<video>\" (zero_loop_colour, " +
+        "zero_loop_white, looping_colour or looping_white) for one of its AppCards videos, \"animation:<name>\" " +
+        "for one of its app_usage_animations, or \"video:<id>\" for one of its saved videos; null shows its Intro. " +
+        "Save a new video first, then set create_menu_imagery to it. Its promotional icon becomes the button's icon " +
+        "and the icon on its Intro.\n\n" +
         "Workflow: search makerble_list_capabilities by name first and update the capability if it exists.",
       inputSchema: {
         type: "object",
@@ -9531,6 +9545,42 @@ export function buildTools(api) {
           llm_tools: { type: "array", items: { type: "string" } },
           api_endpoints: { type: "array", items: { type: "string" } },
           mcp_tools: { type: "array", items: { type: "string" } },
+          appcards_image: {
+            type: "object",
+            description: "The AppCards static image, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          appcards_gif: {
+            type: "object",
+            description: "The AppCards zero loop colour GIF, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          remove_appcards_image: { type: "boolean" },
+          remove_appcards_gif: { type: "boolean" },
+          appcards_zero_loop_colour_url: { type: ["string", "null"], description: "Vimeo link" },
+          appcards_zero_loop_white_url: { type: ["string", "null"], description: "Vimeo link" },
+          appcards_looping_colour_url: { type: ["string", "null"], description: "Vimeo link" },
+          appcards_looping_white_url: { type: ["string", "null"], description: "Vimeo link" },
+          app_usage_animations: { type: "array", items: { type: "string" }, description: "e.g. checklists_journey" },
+          videos: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                id: { type: "number" },
+                title: { type: "string", description: "Up to 200 characters" },
+                vimeo_url: { type: "string" },
+                position: { type: "number" },
+                _destroy: { type: "boolean" },
+              },
+            },
+          },
+          create_menu_item_id: { type: ["string", "null"], description: "A Create menu item's id, e.g. contact" },
+          create_menu_headline: { type: ["string", "null"], description: "Up to 150 characters" },
+          create_menu_description: { type: ["string", "null"], description: "Up to 600 characters" },
+          create_menu_imagery: { type: ["string", "null"], description: "appcards:<video>, animation:<name> or video:<id>" },
         },
       },
       handler: ({ id, ...body }) => (id ? patch(`/capabilities/${id}`, body) : post("/capabilities", body)),
