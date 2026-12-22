@@ -9532,6 +9532,11 @@ export function buildTools(api) {
         "for one of its app_usage_animations, or \"video:<id>\" for one of its saved videos; null shows its Intro. " +
         "Save a new video first, then set create_menu_imagery to it. Its promotional icon becomes the button's icon " +
         "and the icon on its Intro.\n\n" +
+        "Immersive view (the larger, visual version of the Create menu): immersive_icon is the button's 3D icon (SVG, " +
+        "PNG or WebP up to 2 MB, transparent background, sent like the other icons), immersive_title says what someone " +
+        "is about to do (e.g. \"Create a form\" for Contact bio form) and immersive_descriptions is a list of up to 6 " +
+        "short messages shown as bullet points; sending it replaces the whole list. An empty one falls back to the " +
+        "button's Create menu icon, name or description.\n\n" +
         "Workflow: search makerble_list_capabilities by name first and update the capability if it exists.",
       inputSchema: {
         type: "object",
@@ -9638,6 +9643,19 @@ export function buildTools(api) {
           create_menu_headline: { type: ["string", "null"], description: "Up to 150 characters" },
           create_menu_description: { type: ["string", "null"], description: "Up to 600 characters" },
           create_menu_imagery: { type: ["string", "null"], description: "appcards:<video>, animation:<name> or video:<id>" },
+          immersive_icon: {
+            type: "object",
+            description: "The 3D icon for the Create menu's Immersive view, as base64",
+            properties: { filename: { type: "string" }, data: { type: "string", description: "The file's contents in base64" } },
+            required: ["filename", "data"],
+          },
+          remove_immersive_icon: { type: "boolean" },
+          immersive_title: { type: ["string", "null"], description: "Up to 60 characters, e.g. Create a form" },
+          immersive_descriptions: {
+            type: "array",
+            items: { type: "string" },
+            description: "Up to 6 messages of up to 200 characters each, in order",
+          },
         },
       },
       handler: ({ id, ...body }) => (id ? patch(`/capabilities/${id}`, body) : post("/capabilities", body)),
