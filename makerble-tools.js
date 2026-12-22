@@ -9520,7 +9520,8 @@ export function buildTools(api) {
         "(https://vimeo.com/<id>, https://vimeo.com/<id>/<hash> or https://player.vimeo.com/video/<id>?h=<hash>). " +
         "app_usage_animations are names of existing CSS animations (e.g. checklists_journey). videos work row by " +
         "row like pages.\n\n" +
-        "Create menu button: create_menu_item_id is a Create menu item's id (e.g. contact, event, survey), one " +
+        "Create menu button: create_menu_item_id is a Create menu item's id (e.g. contact, event, survey), or " +
+        "use-a-template, create-a-register or explore, which are only on the Start tab a new organisation sees; one " +
         "capability per item. create_menu_headline and create_menu_description replace the button's own text (null " +
         "keeps it). create_menu_imagery is what the menu's explainer shows: \"appcards:<video>\" (zero_loop_colour, " +
         "zero_loop_white, looping_colour or looping_white) for one of its AppCards videos, \"animation:<name>\" " +
