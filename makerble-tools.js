@@ -495,7 +495,8 @@ export function buildTools(api) {
         "label, kind (standard, custom_field, dropdown or section), field_id, data_type, required and, for a section, " +
         "its description. Use it to explain how a Project Template is set up. To create a Project use " +
         "makerble_get_project_form instead, which gives the parameter for each field. Get the id from " +
-        "makerble_list_project_templates; for the Projects made from it use makerble_list_project_template_projects.",
+        "makerble_list_project_templates; for the Projects made from it use makerble_list_project_template_projects. " +
+        "Only the organisation's Organisation Admins and Project Creators can use it; anyone else gets a 404.",
       inputSchema: {
         type: "object",
         properties: { id: { type: "number", description: "The Project Template (Project Category) id" } },
@@ -510,7 +511,7 @@ export function buildTools(api) {
         "List the Projects made using one Project Template (Project Category), in name order, open and closed. " +
         "Returns {page, page_size, page_count, total_count, data}, each with id, name, is_closed, managers ({id, " +
         "name}), contacts_count, surveys_count, event_formats_count, last_story_update, created_at and updated_at. " +
-        "A colleague of the organisation sees all of them; someone who is only on particular Projects sees those. " +
+        "Only the organisation's Organisation Admins and Project Creators can use it; anyone else gets a 404. " +
         "Get the id from makerble_list_project_templates.",
       inputSchema: {
         type: "object",
