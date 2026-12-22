@@ -354,6 +354,17 @@ export function buildTools(api) {
         "business_regions_of_operation, address_friendly_name, street, street_secondary, city, region, postal_code, " +
         "representative_first_name, representative_last_name, representative_business_title, representative_job_position, " +
         "representative_other_job_position, representative_email, representative_phone_number}. " +
+        "Some countries need more before an SMS number can be bought there: country_requirements lists the extra " +
+        "answers [{key, label, hint}] and documents [{key, label, hint, types}] (empty lists when the country needs " +
+        "nothing more, as for the United Kingdom; South Africa asks for nationality, id_number, photo_id, " +
+        "company_registration and proof_of_address). regulatory_answers gives the answers so far by key, and " +
+        "regulatory_documents the documents uploaded [{slot, document_type, file_kept}] (file_kept turns false once " +
+        "Twilio has approved them and Makerble has deleted its copy). sms_number is null until the Organisation has an " +
+        "SMS account, then {status (not_started, needs_audit, pending, active, failed, manual_review), phone_number " +
+        "(once active), regulatory_bundle_status, rejection_reason}: the number is bought automatically once Twilio approves. " +
+        "When regulatory_bundle_status is twilio_rejected, Twilio refused the details for the number: editable is true " +
+        "again even though verification_status is twilio_approved, and rejection_reason says why (null when Twilio gives " +
+        "no reason). Correct the details with makerble_update_supplementary_details to send them again. " +
         "Use missing_fields to see what Twilio still needs, then makerble_update_supplementary_details. " +
         "Only an Organisation Admin (Charity Editor); anyone else gets forbidden.",
       inputSchema: {
@@ -369,14 +380,21 @@ export function buildTools(api) {
       description:
         "Fill in or change an Organisation's (Charity's) Supplementary Details for Twilio, as on the Supplementary details " +
         "page. Send only the fields to change; they can be saved part-filled. Refused while Twilio is checking them or once " +
-        "it has approved them (editable false). Fixed lists use Twilio's values: business_type is one of Sole Proprietorship, " +
+        "it has approved them (editable false), unless it then refuses them for the SMS number (editable true again, with the " +
+        "reason in sms_number.rejection_reason): saving the corrected details sends them again. Fixed lists use Twilio's values: business_type is one of Sole Proprietorship, " +
         "Partnership, Limited Liability Corporation, Co-operative, Non-profit Corporation, Corporation; business_industry e.g. " +
         "NOT_FOR_PROFIT, EDUCATION, HEALTHCARE; business_registration_identifier is EIN, CBN, CN, ACN, CIN, VAT, VATRN, RN or " +
         "Other (ignored when registration_identifier_automatic is true, as the country decides it); " +
         "business_regions_of_operation is AFRICA, ASIA, EUROPE, LATIN_AMERICA, USA_AND_CANADA or AUSTRALIA; " +
         "representative_job_position is Director, GM, VP, CEO, CFO, General Counsel or Other. website_url is a web address, e.g. " +
         "www.example.org (https:// is added when left out); representative_phone_number is international, e.g. +447700900123. Send country_id only when " +
-        "the Organisation has no country. Typical flow: makerble_get_supplementary_details, then send the missing_fields. " +
+        "the Organisation has no country. When the country needs more (country_requirements from " +
+        "makerble_get_supplementary_details), send regulatory_answers by key, e.g. {nationality: 'South African', " +
+        "id_number: '...'}, and regulatory_documents by key, each {document_type, file} with document_type one of " +
+        "that document's types (the first when left out) and file {filename, data} with the file's contents in base64 " +
+        "(JPEG, PNG or PDF, up to 5 MB); sending a document again replaces it. These are identity documents about a " +
+        "real person: only upload files the user has given you for this purpose. " +
+        "Typical flow: makerble_get_supplementary_details, then send the missing_fields. " +
         "Once nothing is missing, saving sends the details to Twilio to check; verification_status then moves on from " +
         "not_started and the details can't be changed while Twilio checks them. " +
         "Only an Organisation Admin (Charity Editor).",
@@ -405,6 +423,29 @@ export function buildTools(api) {
           representative_other_job_position: { type: "string", description: "The job position, when it is Other" },
           representative_email: { type: "string" },
           representative_phone_number: { type: "string" },
+          regulatory_answers: {
+            type: "object",
+            description: "The country's extra answers, by the keys in country_requirements.answers; a blank value removes one",
+            additionalProperties: { type: "string" },
+          },
+          regulatory_documents: {
+            type: "object",
+            description: "The country's documents, by the keys in country_requirements.documents",
+            additionalProperties: {
+              type: "object",
+              properties: {
+                document_type: { type: "string", description: "One of the document's types, e.g. business_registration" },
+                file: {
+                  type: "object",
+                  properties: {
+                    filename: { type: "string" },
+                    data: { type: "string", description: "The file's contents in base64" },
+                  },
+                  required: ["filename", "data"],
+                },
+              },
+            },
+          },
         },
         required: ["organisation_id"],
       },
