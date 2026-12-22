@@ -979,7 +979,10 @@ export function buildTools(api) {
         "Manage Contacts) the user can see: their own, and their organisations' tables shared with them. Returns " +
         "each table's id, name, charity_id, owner (User = only its creator sees it; Charity = shared with " +
         "colleagues), visibility, can_edit, its columns and saved_filter_ids (the saved contact filters it offers as " +
-        "preset views in its Table menu, among those you can see). Use makerble_get_custom_table for a table's values. " +
+        "preset views in its Table menu, among those you can see). synced is true for a table Makerble generated from a " +
+        "Contact Form or Signup Page and keeps in step with it; origin says which ({type: contact_form or signup_page, " +
+        "id}), so to see a form's or page's contacts as a table look for it here before creating one. " +
+        "Use makerble_get_custom_table for a table's values. " +
         "Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
@@ -1101,7 +1104,9 @@ export function buildTools(api) {
         "it. Only what you send changes; columns replaces all the columns, so send the full list (start from the " +
         "table's current columns from makerble_get_custom_table and add or remove). New columns come from " +
         "makerble_list_custom_table_columns. Only the table's creator, or an organisation editor for a shared table, " +
-        "may change it (can_edit in makerble_list_custom_tables). saved_filter_ids sets the saved contact filters " +
+        "may change it (can_edit in makerble_list_custom_tables). Changes to the name or columns of a synced table are " +
+        "overwritten the next time its Contact Form, Signup Page or a linked survey changes, so create a separate table " +
+        "for a layout that should last. saved_filter_ids sets the saved contact filters " +
         "(makerble_list_saved_filters) offered as preset views in the table's Table menu: choose among filters you " +
         "can edit (can_edit); filters you can't edit keep their link, and [] removes every one you can edit. Returns the table.",
       inputSchema: {
