@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 463 Makerble MCP tool definitions.
+ * All 466 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -9525,7 +9525,8 @@ export function buildTools(api) {
         "(https://vimeo.com/<id>, https://vimeo.com/<id>/<hash> or https://player.vimeo.com/video/<id>?h=<hash>). " +
         "app_usage_animations are names of existing CSS animations (e.g. checklists_journey). videos work row by " +
         "row like pages.\n\n" +
-        "Create menu button: create_menu_item_id is a Create menu item's id (e.g. contact, event, survey), one " +
+        "Create menu button: create_menu_item_id is a Create menu item's id (e.g. contact, event, survey), or " +
+        "use-a-template, create-a-register or explore, which are only on the Start tab a new organisation sees; one " +
         "capability per item. create_menu_headline and create_menu_description replace the button's own text (null " +
         "keeps it). create_menu_imagery is what the menu's explainer shows: \"appcards:<video>\" (zero_loop_colour, " +
         "zero_loop_white, looping_colour or looping_white) for one of its AppCards videos, \"animation:<name>\" " +
@@ -13239,6 +13240,51 @@ export function buildTools(api) {
       },
       handler: ({ organisation_id, item_key, not_relevant }) =>
         patch(`/organisations/${organisation_id}/setup_guide/items/${encodeURIComponent(item_key)}`, { not_relevant }),
+    },
+
+    // ── AI Autopilot access (CP-9578) ─────────────────────────────────────────
+    {
+      name: "makerble_get_autopilot_access",
+      description:
+        "See whether the user can use AI Autopilot, Makerble's chat that builds forms, surveys, outcomes and event " +
+        "registers from a description or a PDF, and how to get it if not. Returns available; organisations (each " +
+        "Organisation's id, name, enabled, and can_change: true where the user is an Organisation Admin); and " +
+        "administrators: the Organisation Admins they can ask where it is off, each with an id, name, " +
+        "organisation_id and organisation_name. If can_change is true use makerble_set_autopilot_access to turn it " +
+        "on; otherwise use makerble_request_autopilot_access. It is Create › AI Autopilot chat in Makerble.",
+      inputSchema: { type: "object", properties: {} },
+      handler: () => get("/autopilot_access"),
+    },
+    {
+      name: "makerble_set_autopilot_access",
+      description:
+        "Turn AI Autopilot (\"Search or ask Autopilot\") on or off for everyone in an Organisation (Charity). Only an " +
+        "Organisation Admin (Charity Editor) of that Organisation can; anyone else gets not-found. Confirm with the " +
+        "user first, since it changes what every colleague sees. Returns the same as makerble_get_autopilot_access.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID, from makerble_get_autopilot_access" },
+          enabled: { type: "boolean", description: "true turns it on; false turns it off" },
+        },
+        required: ["organisation_id", "enabled"],
+      },
+      handler: ({ organisation_id, enabled }) => patch("/autopilot_access", { organisation_id, enabled }),
+    },
+    {
+      name: "makerble_request_autopilot_access",
+      description:
+        "Email one of the user's Organisation Admins to ask them to turn AI Autopilot on. Sends a real email from " +
+        "Makerble naming the user, so confirm who to ask first. Get administrator_id from administrators in " +
+        "makerble_get_autopilot_access (it is not a User ID). Returns a message saying who was emailed.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          administrator_id: { type: "number", description: "The id of one of the administrators from makerble_get_autopilot_access" },
+        },
+        required: ["administrator_id"],
+      },
+      handler: ({ administrator_id }) => post("/autopilot_access/request_admin", { administrator_id }),
     },
 
     // ── Age bands (CP-8902) ───────────────────────────────────────────────────
