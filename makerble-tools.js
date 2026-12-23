@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 469 Makerble MCP tool definitions.
+ * All 470 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -9547,6 +9547,36 @@ export function buildTools(api) {
         },
       },
       handler: (p) => get("/capabilities", p),
+    },
+
+    {
+      name: "makerble_list_new_organisations",
+      description:
+        "List the organisations created recently on Makerble (CP-9540), oldest first, each with the person who " +
+        "created it (its creator): first name, last name, email and whether they are Makerble staff (in_house). Use " +
+        "this to welcome new organisations, e.g. to draft an email offering a walkthrough call to each creator. " +
+        "Each organisation also has its description, its website (from its organisation details, if given), its " +
+        "stage on the Pipeline in Site Overview, and possible_duplicate_of_ids: older organisations with the same " +
+        "name, ignoring case and spaces. By default it lists organisations created in the last 7 days and at least " +
+        "30 minutes ago, so nobody is contacted while still setting up; created_after and min_age_minutes change " +
+        "that. Skip organisations whose creator is in_house (usually demos) or that are possible duplicates. " +
+        "Makerble staff (System Access) only; anyone else gets 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          created_after: {
+            type: "string",
+            description: "Only organisations created after this ISO 8601 date and time, at most 30 days ago (default 7 days ago)",
+          },
+          min_age_minutes: {
+            type: "number",
+            description: "Only organisations created at least this many minutes ago, 0 to 1440 (default 30)",
+          },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Records per page, 1 to 200 (default 10)" },
+        },
+      },
+      handler: (p) => get("/new_organisations", p),
     },
 
     {
