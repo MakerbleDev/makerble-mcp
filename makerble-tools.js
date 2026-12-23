@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 470 Makerble MCP tool definitions.
+ * All 473 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10,6 +10,33 @@ import {
   ErrorCode,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
+
+// The settings that makerble_create_event_format and makerble_update_event_format share for an Event Format's
+// Activity Tracker and fields (CP-9596).
+const EVENT_FORMAT_TRACKER_AND_FIELDS = {
+  activity_tracker_id: { type: ["number", "null"], description: "The Activity Tracker that counts the format's events: one of yours, the organisation's or its projects', from makerble_list_changes. null for none. Don't send it with new_activity_tracker_name" },
+  new_activity_tracker_name: { type: "string", description: "Creates an Activity Tracker with this name, owned by the organisation, and counts the format's events in it. Look for one to reuse first" },
+  event_fields: {
+    type: "array",
+    description: "The additional fields staff fill in when they create an event of this format, in order, replacing the current ones (send [] to remove them all; leave it out to change nothing). The event's name and dates are always on the form, so don't list them. Find fields with makerble_list_event_format_field_options, used_for 'event_fields'",
+    items: {
+      type: "object",
+      properties: {
+        field_class: { type: "string", enum: ["CustomField", "RatioSet"], description: "As listed: RatioSet is a Dropdown" },
+        field_id: { type: "number" },
+        is_mandatory: { type: "boolean", description: "Whether it must be filled in. Left out: no for a new field, unchanged for one already on the form" },
+        choice: { type: "string", enum: ["single_choice", "limited_choice", "unlimited_choice"], description: "Dropdowns only: how many answers can be chosen. A newly added Dropdown takes one unless you say otherwise" },
+        choice_value: { type: "number", description: "The most answers that can be chosen, with limited_choice" },
+      },
+      required: ["field_class", "field_id"],
+    },
+  },
+  enable_guest_booking_form: { type: "boolean", description: "Turn on the Guest Booking Form: extra questions answered for each guest booked onto an event" },
+  booking_form_field_ids: { type: "array", items: { type: "number" }, description: "The custom fields on the Guest Booking Form, in order, replacing the current ones ([] removes them). Needs enable_guest_booking_form on. Find ids with makerble_list_event_format_field_options, used_for 'booking_form'" },
+  enable_guest_fields: { type: "boolean", description: "Turn on guest information: details from each guest's Bio Form shown beside their name on the event" },
+  guest_information_field_ids: { type: "array", items: { type: "number" }, description: "The Bio Form fields shown as guest information, replacing the current ones ([] removes them). Needs enable_guest_fields on. These are not custom field ids: find them with makerble_list_event_format_field_options, used_for 'guest_information'" },
+  show_guest_age: { type: "boolean", description: "Show each guest's age with the guest information" },
+};
 
 // ─── HTTP helper ──────────────────────────────────────────────────────────────
 
@@ -7655,7 +7682,7 @@ export function buildTools(api) {
         "organisation can read it (others get 403; another organisation's returns 404). Find the id with " +
         "makerble_list_event_formats. Use it to check whether a format is a one-to-one or group appointment " +
         "and how long its appointments last. " +
-        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id, and default_guest_status_id (the Guest Status new guests start with).",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id, and default_guest_status_id (the Guest Status new guests start with). It also returns activity_tracker_id, event_fields, booking_form_field_ids, guest_information_field_ids and show_guest_age.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7681,8 +7708,11 @@ export function buildTools(api) {
         "default_guest_status_id is the Guest Status a guest starts with when they're added to an event without one " +
         "being chosen; leave it out to use Invited, or the first Guest Status when the format doesn't use Invited. " +
         "To use it in a Project afterwards, add it to the Project in Makerble. " +
+        "It can also set the Activity Tracker that counts its events, the fields on its form for creating an event, its Guest " +
+        "Booking Form and the guest information shown: find field ids with makerble_list_event_format_field_options, and Guest " +
+        "Statuses with makerble_list_guest_statuses. " +
         "Invalid settings return 422 with errors listing each problem. " +
-        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id, and default_guest_status_id (the Guest Status new guests start with).",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id, and default_guest_status_id (the Guest Status new guests start with). It also returns activity_tracker_id, event_fields, booking_form_field_ids, guest_information_field_ids and show_guest_age.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7703,6 +7733,7 @@ export function buildTools(api) {
           allow_guests_to_cancel: { type: "boolean", description: "Add a link to that email that lets the guest cancel. Only kept while send_add_to_calendar_email is true" },
           cancellation_guest_status_id: { type: ["number", "null"], description: "The Guest Status (event state) a guest who cancels is moved to, usually the organisation's 'Cancelled'. Required when allow_guests_to_cancel is true, and must be one of this Event Format's Guest Statuses" },
           default_guest_status_id: { type: "number", description: "The Guest Status (event state) a guest (Contact) starts with when they're added to an event of this format without one being chosen, e.g. the organisation's 'Invited'. Must be one of this Event Format's Guest Statuses, and not the cancellation Guest Status while guests can cancel" },
+          ...EVENT_FORMAT_TRACKER_AND_FIELDS,
         },
         required: ["charity_id", "name"],
       },
@@ -7725,8 +7756,11 @@ export function buildTools(api) {
         "Manage Event Formats page does: Makerble adds the default to a Project whenever events are turned on there (on " +
         "Project Preferences, by adding the Events app, or by a Project Automation), so the Project's staff can create events " +
         "straight away. It moves from any other format (an organisation has at most one); false stops this being the default. " +
+        "It can also set the Activity Tracker that counts its events, the fields on its form for creating an event, its Guest " +
+        "Booking Form and the guest information shown: find field ids with makerble_list_event_format_field_options, and Guest " +
+        "Statuses with makerble_list_guest_statuses. " +
         "Invalid settings return 422 with errors, e.g. a default length not in 5-minute steps. " +
-        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id, and default_guest_status_id (the Guest Status new guests start with). Its event_surveys are the default event surveys that new events of this format copy (CP-9015).",
+        "Returns the Event Format: id, name, is_default, is_organisation_default, charity_id, attendance_form_id (the attendance Survey), its Guest Statuses, Event Role and guest settings, project_ids, the appointment settings appointment_type, default_length_minutes, preparation_minutes and debrief_minutes, and the Add to Calendar email settings send_add_to_calendar_email, allow_guests_to_cancel and cancellation_guest_status_id, and default_guest_status_id (the Guest Status new guests start with). Its event_surveys are the default event surveys that new events of this format copy (CP-9015). It also returns activity_tracker_id, event_fields, booking_form_field_ids, guest_information_field_ids and show_guest_age.",
       inputSchema: {
         type: "object",
         properties: {
@@ -7747,6 +7781,7 @@ export function buildTools(api) {
           allow_guests_to_cancel: { type: "boolean", description: "Add a link to that email that lets the guest cancel. Only kept while send_add_to_calendar_email is true" },
           cancellation_guest_status_id: { type: ["number", "null"], description: "The Guest Status (event state) a guest who cancels is moved to, usually the organisation's 'Cancelled'. Required when allow_guests_to_cancel is true, and must be one of this Event Format's Guest Statuses" },
           default_guest_status_id: { type: "number", description: "The Guest Status (event state) a guest (Contact) starts with when they're added to an event of this format without one being chosen, e.g. the organisation's 'Invited'. Must be one of this Event Format's Guest Statuses, and not the cancellation Guest Status while guests can cancel" },
+          ...EVENT_FORMAT_TRACKER_AND_FIELDS,
           is_organisation_default: { type: "boolean", description: "true makes this the organisation's default Event Format, added to a Project whenever events are turned on there (moving it from any other format); false stops it being the default" },
           event_surveys: {
             type: "array",
@@ -7764,6 +7799,71 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...body }) => patch(`/event_categories/${id}`, body),
+    },
+
+    {
+      name: "makerble_list_event_format_field_options",
+      description:
+        "List the fields an organisation's Event Formats (Event Categories in the API) can use, by name, with the ids that " +
+        "makerble_create_event_format and makerble_update_event_format take. Say which part of the format they are for with " +
+        "used_for: 'event_fields' (the form for creating an event: custom fields and Dropdowns), 'booking_form' (the Guest " +
+        "Booking Form: custom fields) or 'guest_information' (Bio Form fields shown beside each guest). Ids are not " +
+        "interchangeable between them. Only an Organisation Admin of charity_id can list them (others get 403). To add a field " +
+        "that doesn't exist yet, create it with makerble_create_field first. " +
+        "Paginated: returns { page, page_size, page_count, total_count, data }, each with field_class, id, name and field_data_type.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (Charity)" },
+          used_for: { type: "string", enum: ["event_fields", "booking_form", "guest_information"] },
+          search: { type: "string", description: "Only fields whose name contains this" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, max 200" },
+        },
+        required: ["charity_id", "used_for"],
+      },
+      handler: (p) => get("/event_categories/field_options", p),
+    },
+
+    {
+      name: "makerble_list_guest_statuses",
+      description:
+        "List the Guest Statuses (called event states in the API) of the organisations the user is an Organisation Admin of, " +
+        "e.g. Invited, Attended, Cancelled. A Guest Status says where a guest (Contact) stands with an event, and each Event " +
+        "Format chooses which ones its events use. Use it to find ids for guest_status_ids on makerble_create_event_format and " +
+        "makerble_update_event_format, and to check whether a status exists before creating one. Anyone who isn't an " +
+        "Organisation Admin gets 403. " +
+        "Paginated: returns { page, page_size, page_count, total_count, data }, each with id, name, color and charity_id.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "Only this Organisation's (Charity's) Guest Statuses" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, max 200" },
+          last_synced_datetime: { type: "string", description: "ISO 8601: only those changed since then" },
+        },
+      },
+      handler: (p) => get("/guest_statuses", p),
+    },
+
+    {
+      name: "makerble_create_guest_status",
+      description:
+        "Create a Guest Status (called event state in the API) for an organisation, e.g. 'Arrived late'. Call " +
+        "makerble_list_guest_statuses first and reuse one that fits. Only an Organisation Admin of charity_id can create one " +
+        "(others get 403). It isn't used by any event until you add its id to an Event Format's guest_status_ids with " +
+        "makerble_update_event_format; send the format's existing ids too, because that list is replaced. " +
+        "Invalid details return 422 with errors. Returns the Guest Status: id, name, color and charity_id.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (Charity) it belongs to" },
+          name: { type: "string" },
+          color: { type: "string", description: "Hex colour, e.g. '#A5D6A7'. Left out, it gets a random light one" },
+        },
+        required: ["charity_id", "name"],
+      },
+      handler: (body) => post("/guest_statuses", body),
     },
 
     {
