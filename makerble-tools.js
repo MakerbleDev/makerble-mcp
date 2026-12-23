@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 470 Makerble MCP tool definitions.
+ * All 471 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -1045,13 +1045,15 @@ export function buildTools(api) {
         "colleagues), visibility, can_edit, its columns and saved_filter_ids (the saved contact filters it offers as " +
         "preset views in its Table menu, among those you can see). synced is true for a table Makerble generated from a " +
         "Contact Form or Signup Page and keeps in step with it; origin says which ({type: contact_form or signup_page, " +
-        "id}), so to see a form's or page's contacts as a table look for it here before creating one. " +
+        "id}), so to see a form's or page's contacts as a table look for it here before creating one. starred is true " +
+        "for a table the user has starred, which lists it under Starred tables in their Table menu. " +
         "Use makerble_get_custom_table for a table's values. " +
         "Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "Only this organisation's tables." },
+          starred: { type: "boolean", description: "true for only the tables the user has starred." },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, max 200." },
           last_synced_datetime: { type: "string", description: "Only tables changed after this ISO 8601 time." },
@@ -1212,6 +1214,25 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...attributes }) => patch(`/custom_tables/${id}`, { custom_table: attributes }),
+    },
+
+    {
+      name: "makerble_star_custom_table",
+      description:
+        "Star or unstar a Custom Table (a saved column layout for the Contacts list) for the signed-in user. A starred " +
+        "table is listed under Starred tables in their Table menu on Manage Contacts. Tables shared with the whole " +
+        "organisation and tables generated from a form are in that menu only once starred. Stars are personal: nobody " +
+        "else's change, and anyone who can see a table can star it. Use it when the user wants a table within easy reach, " +
+        "or out of their menu. Find the id and whether it is starred with makerble_list_custom_tables. Returns the table.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Custom Table's id (from makerble_list_custom_tables)." },
+          starred: { type: "boolean", description: "true to star it, false to take the star off." },
+        },
+        required: ["id", "starred"],
+      },
+      handler: ({ id, starred }) => (starred ? put(`/custom_tables/${id}/star`) : del(`/custom_tables/${id}/star`)),
     },
 
     {
