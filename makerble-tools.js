@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 466 Makerble MCP tool definitions.
+ * All 469 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -460,6 +460,70 @@ export function buildTools(api) {
         required: ["charity_id"],
       },
       handler: ({ charity_id }) => get("/projects/form", { charity_id }),
+    },
+
+    {
+      name: "makerble_list_project_templates",
+      description:
+        "List an organisation's Project Templates (Project Categories in the API). A Project Template decides which " +
+        "fields the Create Project form asks for and applies settings and Surveys to every Project made from it. Use " +
+        "it to find a Project Template's id, or to see which ones are used most. Returns {page, page_size, page_count, " +
+        "total_count, data}, each with id, name, charity_id, projects_count (the Projects made from it that the user " +
+        "can see), created_at and updated_at, in name order. Then use makerble_get_project_template for one's settings, " +
+        "form and Projects. Any colleague in the organisation can use it; another organisation is a 404. Get the " +
+        "organisation id from makerble_list_charities.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation (Charity)" },
+          page: { type: "number", description: "Page number (default 1)" },
+          per_page: { type: "number", description: "Project Templates per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601: only those changed after this" },
+        },
+        required: ["charity_id"],
+      },
+      handler: (params) => get("/project_categories", params),
+    },
+
+    {
+      name: "makerble_get_project_template",
+      description:
+        "Get one Project Template (Project Category) as its profile page shows it: name, projects_count, settings and " +
+        "fields. settings lists only what is on: ticked settings under the label the app gives them, with any names " +
+        "chosen beside them in values, and links ({label, url}), such as the link for guests to create projects; and " +
+        "content such as the default surveys (ticked: false). fields is the Create Project form in order, each with " +
+        "label, kind (standard, custom_field, dropdown or section), field_id, data_type, required and, for a section, " +
+        "its description. Use it to explain how a Project Template is set up. To create a Project use " +
+        "makerble_get_project_form instead, which gives the parameter for each field. Get the id from " +
+        "makerble_list_project_templates; for the Projects made from it use makerble_list_project_template_projects. " +
+        "Only the organisation's Organisation Admins and Project Creators can use it; anyone else gets a 404.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Project Template (Project Category) id" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/project_categories/${id}`),
+    },
+
+    {
+      name: "makerble_list_project_template_projects",
+      description:
+        "List the Projects made using one Project Template (Project Category), in name order, open and closed. " +
+        "Returns {page, page_size, page_count, total_count, data}, each with id, name, is_closed, managers ({id, " +
+        "name}), contacts_count, surveys_count, event_formats_count, last_story_update, created_at and updated_at. " +
+        "Only the organisation's Organisation Admins and Project Creators can use it; anyone else gets a 404. " +
+        "Get the id from makerble_list_project_templates.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Project Template (Project Category) id" },
+          page: { type: "number", description: "Page number (default 1)" },
+          per_page: { type: "number", description: "Projects per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601: only Projects changed after this" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...params }) => get(`/project_categories/${id}/projects`, params),
     },
 
     {
