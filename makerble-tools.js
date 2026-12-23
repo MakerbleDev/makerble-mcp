@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 470 Makerble MCP tool definitions.
+ * All 472 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -1139,13 +1139,15 @@ export function buildTools(api) {
         "colleagues), visibility, can_edit, its columns and saved_filter_ids (the saved contact filters it offers as " +
         "preset views in its Table menu, among those you can see). synced is true for a table Makerble generated from a " +
         "Contact Form or Signup Page and keeps in step with it; origin says which ({type: contact_form or signup_page, " +
-        "id}), so to see a form's or page's contacts as a table look for it here before creating one. " +
+        "id}), so to see a form's or page's contacts as a table look for it here before creating one. starred is true " +
+        "for a table the user has starred, which lists it under Starred tables in their Table menu. " +
         "Use makerble_get_custom_table for a table's values. " +
         "Paginated; use last_synced_datetime for incremental sync.",
       inputSchema: {
         type: "object",
         properties: {
           charity_id: { type: "number", description: "Only this organisation's tables." },
+          starred: { type: "boolean", description: "true for only the tables the user has starred." },
           page: { type: "number" },
           per_page: { type: "number", description: "Default 10, max 200." },
           last_synced_datetime: { type: "string", description: "Only tables changed after this ISO 8601 time." },
@@ -1306,6 +1308,25 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...attributes }) => patch(`/custom_tables/${id}`, { custom_table: attributes }),
+    },
+
+    {
+      name: "makerble_star_custom_table",
+      description:
+        "Star or unstar a Custom Table (a saved column layout for the Contacts list) for the signed-in user. A starred " +
+        "table is listed under Starred tables in their Table menu on Manage Contacts. Tables shared with the whole " +
+        "organisation and tables generated from a form are in that menu only once starred. Stars are personal: nobody " +
+        "else's change, and anyone who can see a table can star it. Use it when the user wants a table within easy reach, " +
+        "or out of their menu. Find the id and whether it is starred with makerble_list_custom_tables. Returns the table.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Custom Table's id (from makerble_list_custom_tables)." },
+          starred: { type: "boolean", description: "true to star it, false to take the star off." },
+        },
+        required: ["id", "starred"],
+      },
+      handler: ({ id, starred }) => (starred ? put(`/custom_tables/${id}/star`) : del(`/custom_tables/${id}/star`)),
     },
 
     {
@@ -8360,6 +8381,9 @@ export function buildTools(api) {
         "and give button_label a label that says where it goes, e.g. \"Explore Checklists\". The button then closes the " +
         "popup and opens that page in the person's own organisation; for someone who can't open it, it only closes the " +
         "popup. Send null to clear it. The response's button_click_count says how many people clicked through.\n\n" +
+        "Clicking the visual (Makerble's own only): set visual_deep_link to the feature's create link from " +
+        "makerble_list_deep_links by default (e.g. create_event_catalogue), so clicking the animation, video or image " +
+        "opens the feature. Left empty, the visual follows button_deep_link, then the launch's deep_link.\n\n" +
         "Feature tour (Makerble's own only): feature_tour_id links a feature tour (from makerble_list_feature_tours). " +
         "While that tour is live, the popup's button says \"Take the tour\" instead of button_label and starts the " +
         "tour on its first page. Send null to clear it.\n\n" +
@@ -8464,6 +8488,12 @@ export function buildTools(api) {
             description:
               "Makerble's own only. The deep link the button opens (a name from makerble_list_deep_links); null for a " +
               "button that only closes the popup",
+          },
+          visual_deep_link: {
+            type: ["string", "null"],
+            description:
+              "Makerble's own only. The deep link that clicking the animation, video or image opens (a name from " +
+              "makerble_list_deep_links), usually the feature's create link; null to follow the button's",
           },
           feature_tour_id: {
             type: ["number", "null"],
@@ -9644,6 +9674,36 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_list_new_organisations",
+      description:
+        "List the organisations created recently on Makerble (CP-9540), oldest first, each with the person who " +
+        "created it (its creator): first name, last name, email and whether they are Makerble staff (in_house). Use " +
+        "this to welcome new organisations, e.g. to draft an email offering a walkthrough call to each creator. " +
+        "Each organisation also has its description, its website (from its organisation details, if given), its " +
+        "stage on the Pipeline in Site Overview, and possible_duplicate_of_ids: older organisations with the same " +
+        "name, ignoring case and spaces. By default it lists organisations created in the last 7 days and at least " +
+        "30 minutes ago, so nobody is contacted while still setting up; created_after and min_age_minutes change " +
+        "that. Skip organisations whose creator is in_house (usually demos) or that are possible duplicates. " +
+        "Makerble staff (System Access) only; anyone else gets 403.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          created_after: {
+            type: "string",
+            description: "Only organisations created after this ISO 8601 date and time, at most 30 days ago (default 7 days ago)",
+          },
+          min_age_minutes: {
+            type: "number",
+            description: "Only organisations created at least this many minutes ago, 0 to 1440 (default 30)",
+          },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Records per page, 1 to 200 (default 10)" },
+        },
+      },
+      handler: (p) => get("/new_organisations", p),
+    },
+
+    {
       name: "makerble_get_capability",
       description:
         "Get one capability by id: its name, icons' addresses, pages, Intro, menu-app ids (and the main one), " +
@@ -10351,6 +10411,15 @@ export function buildTools(api) {
         "Cursor, typing and the slide are drawn by the player, so tell the story in steps: e.g. the page rises, " +
         "cards lift in one by one, the cursor clicks one, the next page fades in and scrolls, Book now is clicked, " +
         "the page slides to the form, the form types itself in and the confirmation pops in.\n\n" +
+        "End card (CP-9349): any storyboard may end on a call to action with the top-level key end_card: {headline: " +
+        "\"Make your events bookable\", button: \"+ Create an Event Catalogue\"}. The headline must start with \"Make " +
+        "your\" (Make your [thing] [adjective]), the button is the feature's create button wording, and each is up to 40 " +
+        "characters. The player adds \"on Makerble\" itself, shows the card once loop_seconds is up and holds it for " +
+        "hold_seconds (default 3) before the loop restarts. Give every new feature's animation one.\n\n" +
+        "visual_deep_link is where clicking the Intro's animation, video or image goes: a name from " +
+        "makerble_list_deep_links. Set it to the feature's create link by default (e.g. create_event_catalogue), so " +
+        "clicking the picture does what its end card says. For someone who can't open that page the visual isn't a link. " +
+        "Send null to clear it.\n\n" +
         "feature_tour_id chooses the feature tour (from makerble_list_feature_tours) that the Intro's \"Take the " +
         "tour\" offers, or null for none. It points that tour's page_key at this Intro and unlinks any other " +
         "tour that pointed here; the response's notices names it (e.g. \"Checklists is no longer offered " +
@@ -10386,6 +10455,12 @@ export function buildTools(api) {
           user_guide_url: { type: "string", description: "A page in the Makerble User Guide (MCPD space)" },
           vimeo_url: { type: "string", description: "A Vimeo link, or an empty string to remove the video" },
           remove_icon: { type: "boolean", description: "true takes away the Intro's uploaded icon" },
+          visual_deep_link: {
+            type: ["string", "null"],
+            description:
+              "The deep link that clicking the animation, video or image opens (a name from makerble_list_deep_links), " +
+              "usually the feature's create link; null for none",
+          },
           storyboard: {
             type: ["object", "null"],
             description: "The Intro's animation (see the rules above), or null to remove it",
@@ -10394,7 +10469,16 @@ export function buildTools(api) {
               loop_seconds: { type: "integer", minimum: 4, maximum: 40, description: "Up to 20 for blocks, 40 for an illustration" },
               alt: { type: "string", description: "What the animation shows, 10 to 250 characters" },
               illustration: { type: "string", description: "For an illustration storyboard: its first illustration, from makerble_list_illustrations" },
-              hold_seconds: { type: "number", minimum: 2, maximum: 8, description: "How long the finished picture holds; default 2.5" },
+              hold_seconds: { type: "number", minimum: 2, maximum: 8, description: "How long the finished picture holds; default 2.5, or 3 with an end_card" },
+              end_card: {
+                type: "object",
+                description: "The call to action the animation ends on",
+                properties: {
+                  headline: { type: "string", maxLength: 40, description: "Starts with \"Make your\", e.g. Make your events bookable" },
+                  button: { type: "string", maxLength: 40, description: "The feature's create button wording" },
+                },
+                required: ["headline", "button"],
+              },
               camera: { type: "string", enum: ["push"], description: "Illustrations only: a slow zoom in across each loop" },
               crop: {
                 type: "array",
