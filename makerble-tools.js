@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 471 Makerble MCP tool definitions.
+ * All 472 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -879,6 +879,100 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/toolkits/${id}`),
+    },
+
+    {
+      name: "makerble_create_toolkit",
+      description:
+        "Create a Toolkit (a Collection): a ready-made set of Surveys, Contact Forms, Impact Frameworks, metrics and " +
+        "Ideas for one kind of work, with a page that explains it. Look for an existing Toolkit first " +
+        "(makerble_search_impact_store and makerble_search_library with toolkit) and reuse it if it fits. Make its parts " +
+        "first, in this order: makerble_create_impact_framework, then makerble_create_survey (reusing the framework's " +
+        "Metrics by id) and makerble_create_contact_form; reuse existing ones where you can. Then call this once with " +
+        "their ids as items, in the order the Toolkit shows them. You can see an item when it is in your organisation's " +
+        "library or the public library. new_ideas (Tips, practical advice, each with a title and description) and faqs " +
+        "are made with the Toolkit; link an Idea to Metrics, Outcomes or Activity trackers with metric_ids, outcome_ids and " +
+        "activity_tracker_ids so it appears where it helps. causes, sub_causes (each under one of the causes), solution " +
+        "and organisation_types are names exactly as Makerble lists them. activity, engagement, ability, behaviour and " +
+        "growth are the page's logic model summaries, each {title, benefit, example}. project_type_id is the Project Type " +
+        "projects started from it use; only Makerble staff can make one with new_project_type {strapline, description, " +
+        "contacts, create_a_project_for, trays [{name, apps (App names)}], panels [{headline, explanation}]}. Nothing is " +
+        "created unless everything is. A Toolkit name already in use, or an Idea with a near-identical title to one you " +
+        "could reuse, returns a 409 error: choose another name, reuse the Idea as an item, or send force: true if no " +
+        "Idea fits (force doesn't allow a repeated Toolkit name). It stays private to the organisation unless you are Makerble staff and send " +
+        "approved: true, which lists it on Explore Toolkits. Returns data: the Toolkit's id, type, name, owner, description, contents (each type, id and name) " +
+        "and approved.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The organisation (Charity) that will own it; you must be one of its editors" },
+          name: { type: "string", description: "Unique across Makerble, e.g. 'Youth Mentoring'" },
+          description: { type: "string" },
+          strapline: { type: "string" },
+          headline: { type: "string" },
+          seo_title: { type: "string" },
+          seo_description: { type: "string" },
+          ...Object.fromEntries(
+            ["activity", "engagement", "ability", "behaviour", "growth"].map((summary) => [
+              summary,
+              {
+                type: "object",
+                properties: { title: { type: "string" }, benefit: { type: "string" }, example: { type: "string" } },
+              },
+            ])
+          ),
+          items: {
+            type: "array",
+            maxItems: 100,
+            items: {
+              type: "object",
+              properties: {
+                item_type: {
+                  type: "string",
+                  enum: ["impact_framework", "survey", "contact_form", "metric", "activity_tracker", "outcome", "idea"],
+                },
+                item_id: { type: "number" },
+                description: { type: "string", description: "One sentence on how this Toolkit uses it" },
+              },
+              required: ["item_type", "item_id"],
+            },
+          },
+          new_ideas: {
+            type: "array",
+            maxItems: 20,
+            items: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                description: { type: "string" },
+                metric_ids: { type: "array", items: { type: "number" } },
+                outcome_ids: { type: "array", items: { type: "number" } },
+                activity_tracker_ids: { type: "array", items: { type: "number" } },
+              },
+              required: ["title", "description"],
+            },
+          },
+          faqs: {
+            type: "array",
+            maxItems: 20,
+            items: {
+              type: "object",
+              properties: { question: { type: "string" }, answer: { type: "string" } },
+              required: ["question", "answer"],
+            },
+          },
+          causes: { type: "array", items: { type: "string" } },
+          sub_causes: { type: "array", items: { type: "string" } },
+          solution: { type: "string" },
+          organisation_types: { type: "array", items: { type: "string" } },
+          project_type_id: { type: "number" },
+          new_project_type: { type: "object", description: "Makerble staff only" },
+          approved: { type: "boolean", description: "Makerble staff only" },
+          force: { type: "boolean", description: "Make new Ideas although near-identical ones exist" },
+        },
+        required: ["organisation_id", "name"],
+      },
+      handler: (p) => post("/toolkits", p),
     },
 
     {
