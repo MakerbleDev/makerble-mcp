@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 476 Makerble MCP tool definitions.
+ * All 478 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -205,6 +205,7 @@ export function buildTools(api) {
         required: ["field_name", "field_data_type"],
       },
       is_mandatory: { type: "boolean" },
+      once_per_contact: { type: "boolean", description: "Fields only (new_field or field_id), not section headings: true asks the question separately for each Contact when a response (Story) covers several; false asks it once for them all" },
       choice: { type: "string", enum: ["single_choice", "unlimited_choice", "limited_choice"], description: "Scale Metrics: how many answers may be picked (default single_choice)" },
       choice_value: { type: "number", description: "With limited_choice: how many" },
       external_description: { type: "string", description: "Help text shown to the person answering" },
@@ -3540,18 +3541,57 @@ export function buildTools(api) {
         "Change a Survey Campaign's (Project Story Category's) settings, as its Settings page does. " +
         "force_interval is 'Force colleagues to select an interval': when true and the campaign has intervals " +
         "(Waves), every story, survey invitation, shared link and automation for it must name an interval. " +
-        "New Survey Campaigns start with it on. Needs Project Editor (Project Manager) or Organisation Editor " +
+        "New Survey Campaigns start with it on. allow_sign_out_story is the public link: true lets anyone with the " +
+        "link answer without signing in, false turns it off. While it is on, the response gives the address as " +
+        "public_link. If the campaign requires an interval, add send_survey_wave_id=<id> to its query (ids from " +
+        "makerble_list_survey_waves). Only turn it on when the user asks for a public link. Send at least one setting. Needs Project Editor (Project Manager) or Organisation Editor " +
         "access. Get project_story_category_id from makerble_list_survey_campaigns. Returns the updated campaign.",
       inputSchema: {
         type: "object",
         properties: {
           project_story_category_id: { type: "number", description: "The Survey Campaign (Project Story Category) ID" },
           force_interval: { type: "boolean", description: "Force colleagues to select an interval" },
+          allow_sign_out_story: { type: "boolean", description: "Let anyone with the public link answer without signing in" },
         },
-        required: ["project_story_category_id", "force_interval"],
+        required: ["project_story_category_id"],
       },
-      handler: ({ project_story_category_id, force_interval }) =>
-        patch(`/project_story_categories/${project_story_category_id}`, { force_interval }),
+      handler: ({ project_story_category_id, force_interval, allow_sign_out_story }) =>
+        patch(`/project_story_categories/${project_story_category_id}`, { force_interval, allow_sign_out_story }),
+    },
+
+    {
+      name: "makerble_add_sample_responses",
+      description:
+        "Add six made-up responses to a Survey Campaign (a Survey used on a Project) that nobody has answered, so the " +
+        "user can see what its results will look like. They are labelled as samples, count in totals until they are " +
+        "removed, notify nobody, and are removed when the first real response arrives. Refused (422, with the reason) " +
+        "once there are real responses, or when the Survey has no questions they can answer. Calling it again while " +
+        "there are samples adds no more. Needs Project Editor (Project Manager) or Organisation Editor access. Get " +
+        "project_story_category_id from makerble_list_survey_campaigns. Returns {project_story_category_id, sample_responses}.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_story_category_id: { type: "number", description: "The Survey Campaign (Project Story Category) ID" },
+        },
+        required: ["project_story_category_id"],
+      },
+      handler: ({ project_story_category_id }) => post(`/project_story_categories/${project_story_category_id}/sample_responses`, {}),
+    },
+
+    {
+      name: "makerble_remove_sample_responses",
+      description:
+        "Remove the sample responses that makerble_add_sample_responses or the Collect responses page added to a Survey " +
+        "Campaign. Real responses are never touched. Needs Project Editor (Project Manager) or Organisation Editor " +
+        "access. Returns {project_story_category_id, sample_responses: 0}.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_story_category_id: { type: "number", description: "The Survey Campaign (Project Story Category) ID" },
+        },
+        required: ["project_story_category_id"],
+      },
+      handler: ({ project_story_category_id }) => del(`/project_story_categories/${project_story_category_id}/sample_responses`),
     },
 
     {
@@ -11429,6 +11469,7 @@ export function buildTools(api) {
                   required: ["name", "from", "to"],
                 },
               },
+              exclude_incomplete_responses: { type: "boolean", description: "True to score only responses that answer every scored question" },
             },
             required: ["questions", "verdicts"],
           },
@@ -11510,16 +11551,24 @@ export function buildTools(api) {
     {
       name: "makerble_update_survey",
       description:
-        "Changes an existing Survey (a Story Category): its name, description and intro message, and its " +
-        "questions. Use it after makerble_create_survey or makerble_get_library_item, when the user wants a " +
+        "Changes an existing Survey (a Story Category): its name, description and intro message, its look, its " +
+        "scoring, its intervals and its questions. Use it after makerble_create_survey or makerble_get_library_item, when the user wants a " +
         "Survey their organisation owns reworded, renamed, or with questions added, removed, replaced or " +
         "reordered. Question numbers are as makerble_get_library_item lists the questions, starting at 1, and " +
         "each change applies to the questions as the changes before it left them. A new question takes the " +
         "same format as in makerble_create_survey: reuse a Metric, Field or Activity tracker by id, or define " +
         "new_metric or new_field (search the library first). Removing a question deletes it from the Survey, " +
-        "not the Metric or Field behind it. No question changes are kept unless every one can be made. The " +
-        "name, description and intro message are saved first, so they stay changed if the question changes " +
-        "are then refused. To reword a " +
+        "not the Metric or Field behind it. No question changes are kept unless every one can be made. " +
+        "Everything except the question changes is saved first, so it stays changed if the question changes " +
+        "are then refused, and the question numbers in scoring are those before the changes. " +
+        "\nset_rules changes how an existing question behaves and keeps the question and its answers. Give number and " +
+        "question with any of: display_if (Hide Unless: show it only after one of these answers to an earlier " +
+        "question) or skip_to (Jump To: go to a later question after one of these answers), each a list, where an " +
+        "empty list removes the rules of that kind; once_per_contact; and by_interval with only_in_intervals (Adjust " +
+        "When), which together replace how the question is reworded or hidden in the Survey's shared intervals, an " +
+        "empty by_interval going back to the usual question everywhere. Numbers inside the rules are those the " +
+        "questions have after all the changes. " +
+        "\nTo reword a " +
         "question that reuses a Metric, use makerble_update_metric only if the organisation owns the Metric " +
         "and nothing else should change; otherwise replace the question with a new Metric. Errors: 404 for a " +
         "Survey the user can't see, 403 for one they may not edit (e.g. another organisation's public Survey), " +
@@ -11534,16 +11583,66 @@ export function buildTools(api) {
           name: { type: "string", description: "A new name" },
           description: { type: "string", description: "A new description" },
           intro_message: { type: "string", description: "A new intro message, shown to people before they start" },
+          intervals: {
+            type: "array",
+            description: "The Survey's intervals in order, e.g. ['Baseline', 'Endline'], for comparing answers over time. This is the whole list: an interval left out is deleted, with the changes made to questions in it, unless responses are recorded against it. To rename one and keep its responses, give {name: 'Endline', previous_name: 'After'}. An empty list makes it a one-off Survey. All the organisation's Projects using the Survey share them",
+            items: {
+              anyOf: [
+                { type: "string" },
+                { type: "object", properties: { name: { type: "string" }, previous_name: { type: "string", description: "The interval's current name, to rename it" } }, required: ["name"] },
+              ],
+            },
+          },
+          scoring: {
+            type: "object",
+            description: "Score each response by adding up the points of the questions given, and name each range of totals with a verdict. Replaces the Survey's current scoring and verdicts. Only scale questions whose answers all have points can be scored, and the verdicts must cover every possible total without gaps or overlaps. Send {enabled: false} on its own to stop scoring; the scoring is kept for another time",
+            properties: {
+              enabled: { type: "boolean" },
+              questions: { type: "array", items: { type: "number" }, description: "The questions' numbers, as makerble_get_library_item lists them, from 1" },
+              verdicts: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: { name: { type: "string" }, from: { type: "number" }, to: { type: "number" }, description: { type: "string" } },
+                  required: ["name", "from", "to"],
+                },
+              },
+              exclude_incomplete_responses: { type: "boolean", description: "True to score only responses that answer every scored question" },
+            },
+          },
+          look: {
+            type: "object",
+            description: "How the Survey looks to people answering it (Look and feel). Send only what should change; an empty string clears a colour, size or font. Colours are like #2D3E58 and sizes are 8 to 72. The colours, sizes and font only show with design_choice_type 'custom'",
+            properties: {
+              question_choice_type: { type: "string", enum: ["scrolling", "immersive"], description: "All questions on one page, or one at a time" },
+              design_choice_type: { type: "string", enum: ["classic", "custom"] },
+              display_project_name: { type: "boolean", description: "Show the Project's name to people answering" },
+              transparent_question_canvas: { type: "string", enum: ["transparent", "false"] },
+              background_colour: { type: "string" },
+              question_canvas_colour: { type: "string" },
+              text_box_colour: { type: "string" },
+              question_font_colour: { type: "string" },
+              answer_choices_font_colour: { type: "string" },
+              section_font_colour: { type: "string" },
+              button_font: { type: "string" },
+              button_font_color: { type: "string" },
+              button_background_color: { type: "string" },
+              button_border_color: { type: "string" },
+              question_font_size: { type: ["number", "string"] },
+              answer_choices_font_size: { type: ["number", "string"] },
+              section_font_size: { type: ["number", "string"] },
+            },
+          },
           changes: {
             type: "array",
             description: "Question changes, in order",
             items: {
               type: "object",
               properties: {
-                action: { type: "string", enum: ["add", "remove", "replace", "move"] },
-                number: { type: "number", description: "The question number: where to add (optional, default the end), or which to remove, replace or move" },
+                action: { type: "string", enum: ["add", "remove", "replace", "move", "set_rules"] },
+                number: { type: "number", description: "The question number: where to add (optional, default the end), or which to remove, replace, move or set rules for" },
                 to: { type: "number", description: "move only: the number it moves to" },
-                question: { ...surveyQuestion, description: "add and replace only: the new question" },
+                question: { ...surveyQuestion, description: "add and replace: the new question. set_rules: only display_if, skip_to, once_per_contact, by_interval and only_in_intervals" },
               },
               required: ["action"],
             },
@@ -11556,7 +11655,7 @@ export function buildTools(api) {
         let result;
         if (Object.keys(details).length) result = await patch(`/surveys/${id}`, details);
         if (changes?.length) result = await patch(`/surveys/${id}/questions`, { changes, force });
-        return result ?? { error: "Give name, description, intro_message or changes" };
+        return result ?? { error: "Give name, description, intro_message, intervals, scoring, look or changes" };
       },
     },
 
