@@ -1439,7 +1439,8 @@ export function buildTools(api) {
       description:
         "Get one Album (Portfolio) by id: its settings, managers (manager_ids), Album Analysts (analyst_ids), " +
         "project_ids, and pending_project_ids (Projects from another organisation invited to join, until their " +
-        "managers accept). An Album the user can't see returns not found.",
+        "managers accept). microsite is the Project Template (id and name) every Project in the Album was made with, as " +
+        "for an Album of partner organisations, or null. An Album the user can't see returns not found.",
       inputSchema: {
         type: "object",
         properties: { id: { type: "number", description: "The Album's id." } },
