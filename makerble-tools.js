@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 475 Makerble MCP tool definitions.
+ * All 476 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -516,7 +516,7 @@ export function buildTools(api) {
       name: "makerble_get_project_template",
       description:
         "Get one Project Template (Project Category) as its profile page shows it: name, projects_count, settings and " +
-        "fields. settings lists only what is on: ticked settings under the label the app gives them, with any names " +
+        "fields, with the album its Projects join (or null) and the project_type they start with, each {id, name}. settings lists only what is on: ticked settings under the label the app gives them, with any names " +
         "chosen beside them in values, and links ({label, url}), such as the link for guests to create projects; and " +
         "content such as the default surveys (ticked: false). fields is the Create Project form in order, each with " +
         "label, kind (standard, custom_field, dropdown or section), field_id, data_type, required and, for a section, " +
@@ -530,6 +530,31 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id }) => get(`/project_categories/${id}`),
+    },
+
+    {
+      name: "makerble_update_project_template",
+      description:
+        "Choose the Album every Project made from a Project Template (Project Category) joins, and the Project Type " +
+        "those Projects start with. Send only what should change. When the Album changes, the template's existing " +
+        "Projects are added to it straight away, and later ones as they are made; Projects are never removed from an " +
+        "Album they are already in. To use an Album that exists send album_id (from makerble_list_albums; it must " +
+        "belong to the template's organisation). To make a new one send new_album_name instead: the user becomes its " +
+        "Album Manager. Only the organisation's Organisation Admins can use it. Returns the Project Template with " +
+        "album (or null) and project_type, each {id, name}.\n" +
+        "Before changing anything, show the user the current values (makerble_get_project_template) and what you will " +
+        "change, and only go ahead when they agree.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Project Template (Project Category) id, from makerble_list_project_templates" },
+          album_id: { type: ["number", "null"], description: "The Album its Projects join. null stops adding Projects to an Album" },
+          new_album_name: { type: "string", description: "Make a new Album with this name and use it. Look for one to reuse first" },
+          project_type_id: { type: ["number", "null"], description: "The Project Type its Projects start with, from makerble_get_project_form. null for the default, Universal" },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...body }) => patch(`/project_categories/${id}`, body),
     },
 
     {
