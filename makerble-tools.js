@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 479 Makerble MCP tool definitions.
+ * All 480 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -589,6 +589,29 @@ export function buildTools(api) {
         required: ["charity_id", "name", "responses"],
       },
       handler: (body) => post("/partnerships", body),
+    },
+
+    {
+      name: "makerble_create_demo_login",
+      description:
+        "Make the user's own demo login for one partner's Project, so they can see the Microsite (the simplified site a " +
+        "partner sees when they sign in) as that partner does. Use it after makerble_set_up_partnership, or when the " +
+        "user asks what their partners see. The demo login is a Makerble user who is a Project Reporter on the Project, " +
+        "at a plus address of the user's own email (sam+demo-12@example.com). It takes no paid seat and gets no emails. " +
+        "Safe to repeat: asked for the same Project again, it returns the one the user has. Only an Organisation Admin " +
+        "can use it, for a Project whose Project Template (Project Category) has a Microsite.\n" +
+        "You can't sign the user in, and there is no password to pass on. Tell them to open the Project Template's " +
+        "profile page and use Try for yourself, which signs them out of their own account and into the demo one. Only the " +
+        "person who made a demo login can use it.\n" +
+        "Returns id, user {id, name, email}, project {id, name} and created_at.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          project_id: { type: "number", description: "The partner's Project, from makerble_set_up_partnership or makerble_list_project_template_projects" },
+        },
+        required: ["project_id"],
+      },
+      handler: (body) => post("/demo_logins", body),
     },
 
     {
