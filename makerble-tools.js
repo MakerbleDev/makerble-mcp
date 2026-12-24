@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 478 Makerble MCP tool definitions.
+ * All 479 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -556,6 +556,39 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...body }) => patch(`/project_categories/${id}`, body),
+    },
+
+    {
+      name: "makerble_set_up_partnership",
+      description:
+        "Set up partner organisations (e.g. an organisation's clients or members) to collect responses to a Survey from " +
+        "their own Microsite, the simplified site they see when they sign in. Makes a Project Template (Project " +
+        "Category) and an Album, both with the partnership's name; every partner's Project joins both, so everyone's " +
+        "results can be seen together. Either name up to three partners in partner_names, and each gets a Project, or " +
+        "set self_signup to true so partners can sign up through a public link. Someone at a named partner can sign in " +
+        "once they are added to its Project as a Project Reporter (makerble_add_users_to_project). Only an Organisation Admin can use " +
+        "it. It isn't idempotent: a name that a Project Template already has is refused. Returns project_template (as " +
+        "makerble_get_project_template does, with the sign-up link in settings when self_signup is on) and projects, " +
+        "each {id, name}.\n" +
+        "Workflow: (1) get the Survey with makerble_list_surveys or makerble_create_survey; (2) ask who the partners " +
+        "are and how they collect responses; (3) show the user what will be made and only go ahead when they agree. " +
+        "With 'anonymous' in responses anyone with a partner's survey link can answer without signing in, so say so.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation setting up its partners" },
+          name: { type: "string", description: "What the partnership is called, e.g. Clients, Members or an initiative's name" },
+          responses: { type: "array", items: { type: "string", enum: ["anonymous", "survey_requests"] }, description: "At least one. anonymous: each partner shares one link anyone can answer from. survey_requests: partners send each person their own link from the Microsite" },
+          story_category_id: { type: "number", description: "The Survey (Story Category) partners collect responses to" },
+          partner_names: { type: "array", items: { type: "string" }, maxItems: 3, description: "Up to three partners, each given a new Project of that name. Ignored when self_signup is true" },
+          self_signup: { type: "boolean", description: "Let partners sign up through a public link. Default false" },
+          welcome_message: { type: "string", description: "With self_signup, what partners read once they have signed up and in their email. Simple HTML allowed" },
+          tabs: { type: "array", items: { type: "string", enum: ["results", "progress_board", "demographics", "events"] }, description: "What is in the Microsite's menu besides Home. Default results only" },
+          home_page: { type: "string", enum: ["Survey Results", "Progress Board", "Demographic Comparison", "Events", "Send Survey Invitations"], description: "The page partners start on; it has to be in the menu. Send Survey Invitations needs survey_requests. Default Survey Results" },
+        },
+        required: ["charity_id", "name", "responses"],
+      },
+      handler: (body) => post("/partnerships", body),
     },
 
     {
