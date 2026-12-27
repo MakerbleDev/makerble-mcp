@@ -2074,6 +2074,10 @@ export function buildTools(api) {
         "Enrolled or Waiting List). This is the same as 'Assign Contacts to projects' on the Contacts page in " +
         "Makerble: each Contact added gets an entry on their activity timeline and the Project's team is notified. " +
         "It does not create Contacts: use makerble_create_contact for a new person. " +
+        "It keeps the Contacts in the Projects they are already in: to move them out of one Project into another, or " +
+        "to change their status in a Project they are in, use makerble_move_contacts_through_projects. If a request " +
+        "could mean either ('put Sam on Employability' when Sam is in Youth Mentoring), ask whether Sam should stay " +
+        "in the current Project before calling either tool. " +
         "A Project's preferences can restrict a status to chosen Teams and workspaces (state_permissions in " +
         "makerble_get_project_settings); if the user may not give the status, nothing is added and a 403 explains why. " +
         "\nWhen to use: before makerble_create_survey_links with beneficiary_ids, when the Contacts aren't in the " +
@@ -2126,6 +2130,19 @@ export function buildTools(api) {
         "see in the organisation is chosen, so be specific. " +
         "\nchanges lists one entry per Project: { project_id, state }, where state is a status id switched on for " +
         "that Project (makerble_get_project → beneficiary_states) or 'remove'. " +
+        "\nWhat to send for each request: " +
+        "(a) ADD to another Project, keeping the ones they are in: one change, the new Project and its status. " +
+        "(b) MOVE out of one Project into another: two changes, { old Project, state: 'remove', must_be_in_project: " +
+        "true } and { new Project, status }. For each Contact both happen or neither does, and a Contact who isn't in " +
+        "the old Project is skipped (skip_counts.not_in_project). " +
+        "(c) CHANGE STATUS in a Project they are in: one change with must_be_in_project: true, so nobody is added to " +
+        "the Project by mistake. " +
+        "If you can't tell (a) from (b), ask the user; don't guess. If they want a record kept in the old Project, " +
+        "offer to add them to the new one and set their status in the old one to, say, Alumni, instead of removing them. " +
+        "\nIf the change happened before today, send effective_date with the status: charts and reports count the " +
+        "Contact from that date. " +
+        "\nSend include_results: true with beneficiary_ids to be told what happened to each Contact, and tell the user " +
+        "about any that were skipped or not found. " +
         "\nWorkflow to move named Contacts: (1) makerble_list_contacts (or makerble_list_project_contacts) to find " +
         "their ids; (2) makerble_get_project for the target Project's beneficiary_states; (3) call this tool. " +
         "\nSkip rules: Contacts you only have Headline Only Access to are skipped (skip_counts.headline_only), and " +
@@ -2136,8 +2153,10 @@ export function buildTools(api) {
         "\nUp to 50 Contacts change straight away and the reply has status 'completed' and the counts. More than 50 " +
         "run in the background: the reply has status 'pending' and an id; call makerble_get_contacts_move_progress " +
         "with that id until status is 'completed' or 'failed'. " +
-        "Returns { id, status, total_count, processed_count, changed_count, skip_counts, background, summary }. " +
-        "Errors: 404 for an organisation you aren't in; 422 for no changes, a closed Project, a status the Project " +
+        "Returns { id, status, total_count, processed_count, changed_count, skip_counts, background, summary }, and " +
+        "with include_results also results: [{ beneficiary_id, outcome, reason }], where outcome is changed, unchanged " +
+        "(already as asked), skipped (see reason), pending (not reached yet) or not_found. " +
+        "Errors: 404 for an organisation you aren't in; 422 for an effective_date in the future, no changes, a closed Project, a status the Project " +
         "hasn't switched on, more than 500 beneficiary_ids, or a missing charity_id when you belong to several " +
         "organisations.",
       inputSchema: {
@@ -2176,9 +2195,21 @@ export function buildTools(api) {
                   type: "string",
                   description: "A status (Beneficiary State) id switched on for the Project, e.g. '3', or 'remove'",
                 },
+                effective_date: {
+                  type: "string",
+                  description: "Optional. The day the status took effect (YYYY-MM-DD), today or earlier. Left out, it is now. Not allowed with 'remove'",
+                },
+                must_be_in_project: {
+                  type: "boolean",
+                  description: "Optional. true skips Contacts who aren't in this Project, making none of the changes to them. Use it on the Project they are leaving, and when changing a status",
+                },
               },
               required: ["project_id", "state"],
             },
+          },
+          include_results: {
+            type: "boolean",
+            description: "Optional. true adds results, what happened to each Contact. Needs beneficiary_ids",
           },
         },
         required: ["changes"],
@@ -2193,13 +2224,18 @@ export function buildTools(api) {
         "(more than 50 Contacts). Only the user who started it can see it. " +
         "Returns { id, status, total_count, processed_count, changed_count, skip_counts, background, summary }: " +
         "status is 'pending', 'running', 'completed' or 'failed'; processed_count of total_count Contacts have been " +
-        "reached so far; summary is the finished message once it has finished. Wait a few seconds between calls.",
+        "reached so far; summary is the finished message once it has finished. Wait a few seconds between calls. " +
+        "Send include_results: true, once it has finished, to be told what happened to each Contact (only for a move " +
+        "started with beneficiary_ids).",
       inputSchema: {
         type: "object",
-        properties: { id: { type: "number", description: "The id makerble_move_contacts_through_projects returned" } },
+        properties: {
+          id: { type: "number", description: "The id makerble_move_contacts_through_projects returned" },
+          include_results: { type: "boolean", description: "Optional. true adds results: [{ beneficiary_id, outcome, reason }]" },
+        },
         required: ["id"],
       },
-      handler: ({ id }) => get(`/beneficiaries/bulk_project_moves/${id}`),
+      handler: ({ id, ...p }) => get(`/beneficiaries/bulk_project_moves/${id}`, p),
     },
 
     {
