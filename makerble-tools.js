@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 492 Makerble MCP tool definitions.
+ * All 496 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -3964,6 +3964,64 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_update_case",
+      description:
+        "Edit an existing Case, including reassigning it. Changes only what you send, and changes nothing " +
+        "if anything sent is wrong. To reassign a Case, send case_owner_id alone; to reassign several, " +
+        "find them with makerble_list_cases (each has its owner_id) and call this once for each. " +
+        "To close or reopen a Case, use makerble_close_case. Newly assigned colleagues are emailed, so " +
+        "check with the user before changing who a Case is assigned to. The Case Owner and the project's and " +
+        "organisation's editors can change a Case; a Case Worker who isn't one of those can't. Returns the Case.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          case_id: { type: "number", description: "From makerble_list_cases" },
+          title: { type: "string" },
+          description: { type: "string" },
+          case_owner_id: {
+            type: "number",
+            description: "User ID of the new Case Owner, a colleague in the Case's project or an editor in its organisation (makerble_list_users)",
+          },
+          case_worker_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "User IDs of all the Case Workers. This replaces the current ones, so include those who stay.",
+          },
+          custom_field_categories_definition: {
+            type: "object",
+            description:
+              "Answers to change: {question ID: answer}, where a question ID is a cfcds ID from makerble_list_case_forms. " +
+              "Answers left out stay as they are; null removes one. A select question takes the ID of one of its choices.",
+          },
+        },
+        required: ["case_id"],
+      },
+      handler: ({ case_id, title, description, ...body }) =>
+        patch(`/cases/${case_id}`, {
+          ...body,
+          ...(title !== undefined || description !== undefined ? { case: { title, description } } : {}),
+        }),
+    },
+
+    {
+      name: "makerble_close_case",
+      description:
+        "Close a Case, or reopen a closed one with reopen: true. Records who did it and when in the Case's " +
+        "history, which Workflow Trackers count. There is no field for the outcome of a Case: to record one, " +
+        "answer a Case Form question with makerble_update_case first. If the project requires a survey " +
+        "before its Cases are closed, the Case stays open and the error names the surveys. Returns the Case.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          case_id: { type: "number", description: "From makerble_list_cases" },
+          reopen: { type: "boolean", description: "true to reopen a closed Case. Default false." },
+        },
+        required: ["case_id"],
+      },
+      handler: ({ case_id, reopen }) => post(`/cases/${case_id}/${reopen ? "reopen" : "close"}`, {}),
+    },
+
+    {
       name: "makerble_list_case_forms",
       description:
         "List all Case Forms (Custom Field Categories) — field schemas for creating Cases.",
@@ -3976,6 +4034,55 @@ export function buildTools(api) {
         },
       },
       handler: (p) => get("/custom_field_categories", p),
+    },
+
+    {
+      name: "makerble_create_case_form",
+      description:
+        "Create a Case Form (Custom Field Category): the questions an organisation answers on each Case, e.g. 'Debt " +
+        "advice'. Only for casework; a form that records a person's details is a Contact Form " +
+        "(makerble_create_contact_form). First call makerble_list_case_filter_fields and reuse the questions that fit, so " +
+        "their answers add up across forms. For a new question answered from a set of choices, look for a List with " +
+        "makerble_search_library and pass its list_id: its choices are copied. The user must be an Organisation Admin " +
+        "(otherwise 404). Nothing is created unless everything is. If a new question has the same or a near-identical name " +
+        "to one the organisation has, or the form's name is taken, you get a 409 error listing the duplicates: reuse them, or " +
+        "call again with force: true only if none fits. force doesn't allow a repeated form name. Returns data: the form's id, " +
+        "name and fields in order. To open Cases with it, a project also needs Cases turned on in its Project Preferences.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The id of the organisation (Charity) that will own it" },
+          name: { type: "string", description: "The form's name, e.g. 'Debt advice'" },
+          project_ids: { type: "array", items: { type: "number" }, description: "The projects whose Cases use it. Leave out for every project" },
+          questions: {
+            type: "array",
+            description: "The questions in order, at most 50. Each has exactly one of custom_field_definition_id or new_question",
+            items: {
+              type: "object",
+              properties: {
+                custom_field_definition_id: { type: "number", description: "Reuse this question: an id from makerble_list_case_filter_fields" },
+                new_question: {
+                  type: "object",
+                  properties: {
+                    name: { type: "string", description: "A short label, e.g. 'Total debt'" },
+                    field_type: {
+                      type: "string",
+                      enum: ["string", "text", "boolean", "integer", "float", "date", "time", "datetime", "ratio_set", "media", "section", "email_address"],
+                      description: "string is a short answer, text a long one, ratio_set a choice from a List, media a file, section a heading",
+                    },
+                    choices: { type: "array", items: { type: "string" }, description: "ratio_set only: at least 2 choices, in order" },
+                    list_id: { type: "number", description: "ratio_set only: copy the choices of this List instead" },
+                  },
+                  required: ["name", "field_type"],
+                },
+              },
+            },
+          },
+          force: { type: "boolean", description: "True to create new questions even though near-identical ones exist (see the 409 response)" },
+        },
+        required: ["organisation_id", "name", "questions"],
+      },
+      handler: (p) => post("/case_forms", p),
     },
 
     // ── Teams ─────────────────────────────────────────────────────────────────
@@ -13544,6 +13651,43 @@ export function buildTools(api) {
     },
 
     // ── Explore Ideas (CP-8870) ───────────────────────────────────────────────
+    {
+      name: "makerble_create_idea",
+      description:
+        "Create an Idea (a Tip): a short piece of practical advice staff save so their colleagues can reuse it, such as how " +
+        "to run a CV clinic or what to do when people stop coming. Look for one that already covers it first " +
+        "(makerble_search_library with idea, then makerble_explore_ideas). Write it as the advice itself: the problem, how to " +
+        "spot it and what to do, in 150 to 400 words. Never include a Contact's name or details that would identify them: " +
+        "every colleague can read it. Tag it to the Metrics (metric_ids), Outcomes (outcome_ids) and Activity trackers " +
+        "(activity_tracker_ids) it helps with, found with makerble_search_library, so it appears where people work on them. " +
+        "causes and sub_causes (each under one of the causes) are names exactly as Makerble lists them. You can make one for " +
+        "any organisation you belong to. Colleagues in the organisation can see it straight away and nobody else can, unless " +
+        "you are Makerble staff and send approved: true. A title the organisation already uses returns a 409 error: choose " +
+        "another. So does a near-identical title to an Idea you could reuse, listed in duplicates: reuse it, or send force: " +
+        "true if it doesn't fit. An id you can't see returns a 404 error naming it, and nothing is created. Returns data: the " +
+        "Idea's id, type, name, owner, description and approved.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The organisation (Charity) that will own it; you must belong to it" },
+          title: { type: "string", description: "What it helps with, at most 255 characters, e.g. 'Running a CV clinic that people come back to'" },
+          description: {
+            type: "string",
+            description: "The advice. Plain text: a blank line between paragraphs, and '- ' or '1. ' at the start of a list line. Simple HTML also works; markdown headings and bold don't",
+          },
+          metric_ids: { type: "array", items: { type: "number" } },
+          outcome_ids: { type: "array", items: { type: "number" } },
+          activity_tracker_ids: { type: "array", items: { type: "number" } },
+          causes: { type: "array", items: { type: "string" } },
+          sub_causes: { type: "array", items: { type: "string" } },
+          approved: { type: "boolean", description: "Makerble staff only: share it with everyone on Explore Ideas" },
+          force: { type: "boolean", description: "Create it although Ideas with near-identical titles exist" },
+        },
+        required: ["organisation_id", "title", "description"],
+      },
+      handler: (p) => post("/ideas", p),
+    },
+
     {
       name: "makerble_explore_ideas",
       description:
