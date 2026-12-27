@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 489 Makerble MCP tool definitions.
+ * All 491 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -3961,6 +3961,64 @@ export function buildTools(api) {
           ...(case_worker_ids                  ? { case_worker_ids }                  : {}),
           ...(custom_field_categories_definition ? { custom_field_categories_definition } : {}),
         }),
+    },
+
+    {
+      name: "makerble_update_case",
+      description:
+        "Edit an existing Case, including reassigning it. Changes only what you send, and changes nothing " +
+        "if anything sent is wrong. To reassign a Case, send case_owner_id alone; to reassign several, " +
+        "find them with makerble_list_cases (each has its owner_id) and call this once for each. " +
+        "To close or reopen a Case, use makerble_close_case. Newly assigned colleagues are emailed, so " +
+        "check with the user before changing who a Case is assigned to. The Case Owner and the project's and " +
+        "organisation's editors can change a Case; a Case Worker who isn't one of those can't. Returns the Case.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          case_id: { type: "number", description: "From makerble_list_cases" },
+          title: { type: "string" },
+          description: { type: "string" },
+          case_owner_id: {
+            type: "number",
+            description: "User ID of the new Case Owner, a colleague in the Case's project or an editor in its organisation (makerble_list_users)",
+          },
+          case_worker_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "User IDs of all the Case Workers. This replaces the current ones, so include those who stay.",
+          },
+          custom_field_categories_definition: {
+            type: "object",
+            description:
+              "Answers to change: {question ID: answer}, where a question ID is a cfcds ID from makerble_list_case_forms. " +
+              "Answers left out stay as they are; null removes one. A select question takes the ID of one of its choices.",
+          },
+        },
+        required: ["case_id"],
+      },
+      handler: ({ case_id, title, description, ...body }) =>
+        patch(`/cases/${case_id}`, {
+          ...body,
+          ...(title !== undefined || description !== undefined ? { case: { title, description } } : {}),
+        }),
+    },
+
+    {
+      name: "makerble_close_case",
+      description:
+        "Close a Case, or reopen a closed one with reopen: true. Records who did it and when in the Case's " +
+        "history, which Workflow Trackers count. There is no field for the outcome of a Case: to record one, " +
+        "answer a Case Form question with makerble_update_case first. If the project requires a survey " +
+        "before its Cases are closed, the Case stays open and the error names the surveys. Returns the Case.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          case_id: { type: "number", description: "From makerble_list_cases" },
+          reopen: { type: "boolean", description: "true to reopen a closed Case. Default false." },
+        },
+        required: ["case_id"],
+      },
+      handler: ({ case_id, reopen }) => post(`/cases/${case_id}/${reopen ? "reopen" : "close"}`, {}),
     },
 
     {
