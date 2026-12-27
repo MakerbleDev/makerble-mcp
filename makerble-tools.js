@@ -11464,7 +11464,8 @@ export function buildTools(api) {
         "Outcome adds to every Project using the Survey; warning is true when that is more than 5, or when the " +
         "Outcome is a catch-all (e.g. 'Becoming Able') holding any other Metric. A Metric returns metric_type, default_question, unit, " +
         "list with choices, success_direction and Outcomes. A List returns its choices in order. A Contact Form " +
-        "or Case Form returns its fields in order. An Impact Framework returns its Outcomes, Activity trackers " +
+        "returns fields and built_in_questions (name, date_of_birth, address, photo), each with its position in the " +
+        "whole form: sort both by position to copy it in order. A Case Form returns its fields in order. An Impact Framework returns its Outcomes, Activity trackers " +
         "and Metrics by stage. A Toolkit returns the Surveys, Forms, Frameworks, Metrics and Ideas in it. " +
         "Returns 404 for anything the user may not see.",
       inputSchema: {
