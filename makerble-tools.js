@@ -1006,7 +1006,7 @@ export function buildTools(api) {
         "growth are the page's logic model summaries, each {title, benefit, example}. project_type_id is the Project Type " +
         "projects started from it use; only Makerble staff can make one with new_project_type {strapline, description, " +
         "contacts, create_a_project_for, trays [{name, apps (App names)}], panels [{headline, explanation}]}. Nothing is " +
-        "created unless everything is. A Toolkit name already in use, or an Idea with a near-identical title to one you " +
+        "created unless everything is. A name one of the organisation's own Toolkits already has, or an Idea with a near-identical title to one you " +
         "could reuse, returns a 409 error: choose another name, reuse the Idea as an item, or send force: true if no " +
         "Idea fits (force doesn't allow a repeated Toolkit name). It stays private to the organisation unless you are Makerble staff and send " +
         "approved: true, which lists it on Explore Toolkits. Returns data: the Toolkit's id, type, name, owner, description, contents (each type, id and name) " +
@@ -1015,7 +1015,7 @@ export function buildTools(api) {
         type: "object",
         properties: {
           organisation_id: { type: "number", description: "The organisation (Charity) that will own it; you must be one of its editors" },
-          name: { type: "string", description: "Unique across Makerble, e.g. 'Youth Mentoring'" },
+          name: { type: "string", description: "Not already used by another Toolkit of this organisation, e.g. 'Youth Mentoring'" },
           description: { type: "string" },
           strapline: { type: "string" },
           headline: { type: "string" },
