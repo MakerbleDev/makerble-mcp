@@ -12029,14 +12029,18 @@ export function buildTools(api) {
         "50): the form an organisation fills in about each Contact of one kind, e.g. 'Young person " +
         "registration'. Each field either reuses an item by id (field_id for a Field / Custom Field, list_id " +
         "for a List / Ratio Set of answer choices) or defines a new one: new_field (field_name, " +
-        "field_data_type; section_title makes a heading) or new_list (name, choices). Only organisations that " +
+        "field_data_type; section_title makes a heading) or new_list (name, choices), or asks for a detail Makerble " +
+        "keeps on every Contact: built_in (name, date_of_birth, address or photo). A form only asks for these when " +
+        "it has the question, so start any form people fill in about themselves, such as one for a Signup Page, " +
+        "with built_in: name; otherwise their Contact is saved without their name. Never make a new_field for a " +
+        "name, date of birth, address or photo of the Contact. Only organisations that " +
         "use Contact Forms can have one (otherwise 403). Nothing is created unless everything is: an invalid " +
         "field creates nothing and the error names it ('Question 2: ...'). If a new Field or List has the " +
         "same or a near-identical name to one in the organisation or the public library, nothing is created " +
         "and you get a 409 error listing the duplicates with the question number each belongs to: reuse them, " +
         "or call again with force: true only if none fits. Only the organisation uses the form unless you are " +
         "Makerble staff and send approved: true. Returns data: the form as makerble_get_library_item shows it " +
-        "(id, type 'contact_form', name, owner, fields in order) and approved.",
+        "(id, type 'contact_form', name, owner, built_in_questions, fields in order) and approved.",
       inputSchema: {
         type: "object",
         properties: {
@@ -12047,10 +12051,11 @@ export function buildTools(api) {
           contact_type: { type: "string", description: "'Person' (default), 'Organisation', 'Animal' or 'Object'" },
           questions: {
             type: "array",
-            description: "The fields in order. Each has exactly one of field_id, list_id, new_field or new_list",
+            description: "The questions in order. Each has exactly one of built_in, field_id, list_id, new_field or new_list",
             items: {
               type: "object",
               properties: {
+                built_in: { type: "string", enum: ["name", "date_of_birth", "address", "photo"], description: "Ask for this detail Makerble keeps on every Contact, saved to the Contact itself. Each can be asked once; name is always mandatory" },
                 field_id: { type: "number", description: "Reuse this Field (Custom Field)" },
                 list_id: { type: "number", description: "Reuse this List (Ratio Set) of answer choices" },
                 new_field: {
