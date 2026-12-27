@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 491 Makerble MCP tool definitions.
+ * All 492 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -4034,6 +4034,55 @@ export function buildTools(api) {
         },
       },
       handler: (p) => get("/custom_field_categories", p),
+    },
+
+    {
+      name: "makerble_create_case_form",
+      description:
+        "Create a Case Form (Custom Field Category): the questions an organisation answers on each Case, e.g. 'Debt " +
+        "advice'. Only for casework; a form that records a person's details is a Contact Form " +
+        "(makerble_create_contact_form). First call makerble_list_case_filter_fields and reuse the questions that fit, so " +
+        "their answers add up across forms. For a new question answered from a set of choices, look for a List with " +
+        "makerble_search_library and pass its list_id: its choices are copied. The user must be an Organisation Admin " +
+        "(otherwise 404). Nothing is created unless everything is. If a new question has the same or a near-identical name " +
+        "to one the organisation has, or the form's name is taken, you get a 409 error listing the duplicates: reuse them, or " +
+        "call again with force: true only if none fits. force doesn't allow a repeated form name. Returns data: the form's id, " +
+        "name and fields in order. To open Cases with it, a project also needs Cases turned on in its Project Preferences.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The id of the organisation (Charity) that will own it" },
+          name: { type: "string", description: "The form's name, e.g. 'Debt advice'" },
+          project_ids: { type: "array", items: { type: "number" }, description: "The projects whose Cases use it. Leave out for every project" },
+          questions: {
+            type: "array",
+            description: "The questions in order, at most 50. Each has exactly one of custom_field_definition_id or new_question",
+            items: {
+              type: "object",
+              properties: {
+                custom_field_definition_id: { type: "number", description: "Reuse this question: an id from makerble_list_case_filter_fields" },
+                new_question: {
+                  type: "object",
+                  properties: {
+                    name: { type: "string", description: "A short label, e.g. 'Total debt'" },
+                    field_type: {
+                      type: "string",
+                      enum: ["string", "text", "boolean", "integer", "float", "date", "time", "datetime", "ratio_set", "media", "section", "email_address"],
+                      description: "string is a short answer, text a long one, ratio_set a choice from a List, media a file, section a heading",
+                    },
+                    choices: { type: "array", items: { type: "string" }, description: "ratio_set only: at least 2 choices, in order" },
+                    list_id: { type: "number", description: "ratio_set only: copy the choices of this List instead" },
+                  },
+                  required: ["name", "field_type"],
+                },
+              },
+            },
+          },
+          force: { type: "boolean", description: "True to create new questions even though near-identical ones exist (see the 409 response)" },
+        },
+        required: ["organisation_id", "name", "questions"],
+      },
+      handler: (p) => post("/case_forms", p),
     },
 
     // ── Teams ─────────────────────────────────────────────────────────────────
