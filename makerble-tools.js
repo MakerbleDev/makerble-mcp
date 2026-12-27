@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 481 Makerble MCP tool definitions.
+ * All 483 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -6615,6 +6615,101 @@ export function buildTools(api) {
         required: ["charity_id", "name", "type"],
       },
       handler: (body) => post("/referral_link_details", body),
+    },
+
+    {
+      name: "makerble_get_signup_page",
+      description:
+        "Get one Signup Page (Referral Link Detail in the API) with every setting makerble_update_signup_page can " +
+        "change. Returns what makerble_list_signup_pages does (name, type, active, public_link, and individuals, each " +
+        "with its label, Contact Form, project, project status and surveys) plus description (the introduction at the " +
+        "top), thank_you_message, allow_finish_later, allow_referrer, referrer, see_summary, display_project_image, " +
+        "hide_add_another, delete_abandoned_contacts, after_signup_url, deactivated_url and event_guests. Use it before " +
+        "changing a Signup Page. For the questions people answer, use makerble_get_signup_page_offline_definition.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          signup_page_id: { type: "number", description: "The Signup Page (Referral Link Detail) ID" },
+        },
+        required: ["signup_page_id"],
+      },
+      handler: ({ signup_page_id }) => get(`/referral_link_details/${signup_page_id}`),
+    },
+
+    {
+      name: "makerble_update_signup_page",
+      description:
+        "Change a Signup Page (Referral Link Detail in the API), as the Edit Signup Page screen does. The page is " +
+        "public, so changes show straight away to anyone with its link. Send only what should change: settings and " +
+        "people left out stay as they are. Only Organisation Editors can. Workflow: (1) makerble_list_signup_pages to " +
+        "find it. (2) makerble_get_signup_page to see its type, settings and people's labels. (3) This tool. " +
+        "FIXED pages: Individual A is the page itself, so change their project_id, beneficiary_state_id (project " +
+        "status), contact_form_id and surveys at the top level; the other people are in individuals. FLEXIBLE pages: " +
+        "everyone is in audiences, and those top-level fields are refused. In individuals or audiences, an entry with a " +
+        "label changes that person, one without a label adds someone and one with remove: true takes that person off " +
+        "(confirm with the user first). The type can't be changed. Every project, Contact Form, Relationship Category and audience must be the " +
+        "organisation's, and each survey one its project collects. Everything is saved or nothing is, and 422 errors " +
+        "name each problem. Returns the Signup Page as makerble_get_signup_page does. For confirmation emails use " +
+        "makerble_set_signup_page_emails.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          signup_page_id: { type: "number", description: "The Signup Page (Referral Link Detail) ID" },
+          name: { type: "string" },
+          active: { type: "boolean", description: "Switch the Signup Page on or off" },
+          description: { type: ["string", "null"], description: "The introduction at the top of the page" },
+          thank_you_message: { type: ["string", "null"] },
+          project_id: { type: "number", description: "Fixed only: Individual A's Project" },
+          beneficiary_state_id: { type: "number", description: "Fixed only: the project status Individual A is added with" },
+          contact_form_id: { type: "number", description: "Fixed only: Individual A's Contact Form (Beneficiary Category)" },
+          surveys: { type: "array", description: "Replaces the current surveys. [] for none", items: { type: "object", properties: { id: { type: "number" }, wave_id: { type: "number" } }, required: ["id"] } },
+          allow_finish_later: { type: "boolean", description: "Let people save it part-way through and finish it later" },
+          allow_referrer: { type: "boolean", description: "Allow the referrer to be stored" },
+          referrer: { type: ["string", "null"], description: "Fixed only: the label of the person who is the referrer, or null" },
+          see_summary: { type: "boolean", description: "Show people a summary of their answers at the end" },
+          display_project_image: { type: "boolean", description: "Fixed only: show the Project's image at the top" },
+          hide_add_another: { type: "boolean", description: "Fixed only: hide the Add another button on the thank-you page" },
+          delete_abandoned_contacts: { type: "boolean", description: "Delete the contacts when someone doesn't finish the page's surveys" },
+          after_signup_url: { type: ["string", "null"], description: "Web page people go to after signing up; null for the standard thank-you page" },
+          deactivated_url: { type: ["string", "null"], description: "Web page people go to when the page is deactivated; null for the standard one" },
+          event_guests: { type: "array", items: { type: "string" }, description: "Labels of the people added as guests when the page is used for an event. Replaces the list" },
+          individuals: {
+            type: "array",
+            description: "Fixed only: people to change, add or remove",
+            items: {
+              type: "object",
+              properties: {
+                label: { type: "string", description: "The person to change, as makerble_get_signup_page returns it, e.g. \"Individual B\". Leave out to add someone" },
+                remove: { type: "boolean", description: "Take this person off the Signup Page" },
+                relationship_category_id: { type: "number" },
+                relationship: { type: "string", description: "The Relationship Category's parent or child title for this individual" },
+                project_id: { type: "number" },
+                beneficiary_state_id: { type: "number" },
+                contact_form_id: { type: "number" },
+                surveys: { type: "array", description: "Replaces the current surveys. [] for none", items: { type: "object", properties: { id: { type: "number" }, wave_id: { type: "number" } }, required: ["id"] } },
+              },
+            },
+          },
+          audiences: {
+            type: "array",
+            description: "Flexible only: audiences to change, add or remove",
+            items: {
+              type: "object",
+              properties: {
+                label: { type: "string", description: "The person to change, as makerble_get_signup_page returns it, e.g. \"Individual B\". Leave out to add someone" },
+                remove: { type: "boolean", description: "Take this person off the Signup Page" },
+                beneficiary_role_id: { type: "number" },
+                project_id: { type: "number" },
+                beneficiary_state_id: { type: "number" },
+                contact_form_id: { type: "number" },
+                surveys: { type: "array", description: "Replaces the current surveys. [] for none", items: { type: "object", properties: { id: { type: "number" }, wave_id: { type: "number" } }, required: ["id"] } },
+              },
+            },
+          },
+        },
+        required: ["signup_page_id"],
+      },
+      handler: ({ signup_page_id, ...body }) => patch(`/referral_link_details/${signup_page_id}`, body),
     },
 
     {
