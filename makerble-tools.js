@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 489 Makerble MCP tool definitions.
+ * All 490 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -13544,6 +13544,43 @@ export function buildTools(api) {
     },
 
     // ── Explore Ideas (CP-8870) ───────────────────────────────────────────────
+    {
+      name: "makerble_create_idea",
+      description:
+        "Create an Idea (a Tip): a short piece of practical advice staff save so their colleagues can reuse it, such as how " +
+        "to run a CV clinic or what to do when people stop coming. Look for one that already covers it first " +
+        "(makerble_search_library with idea, then makerble_explore_ideas). Write it as the advice itself: the problem, how to " +
+        "spot it and what to do, in 150 to 400 words. Never include a Contact's name or details that would identify them: " +
+        "every colleague can read it. Tag it to the Metrics (metric_ids), Outcomes (outcome_ids) and Activity trackers " +
+        "(activity_tracker_ids) it helps with, found with makerble_search_library, so it appears where people work on them. " +
+        "causes and sub_causes (each under one of the causes) are names exactly as Makerble lists them. You can make one for " +
+        "any organisation you belong to. Colleagues in the organisation can see it straight away and nobody else can, unless " +
+        "you are Makerble staff and send approved: true. A title the organisation already uses returns a 409 error: choose " +
+        "another. So does a near-identical title to an Idea you could reuse, listed in duplicates: reuse it, or send force: " +
+        "true if it doesn't fit. An id you can't see returns a 404 error naming it, and nothing is created. Returns data: the " +
+        "Idea's id, type, name, owner, description and approved.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The organisation (Charity) that will own it; you must belong to it" },
+          title: { type: "string", description: "What it helps with, at most 255 characters, e.g. 'Running a CV clinic that people come back to'" },
+          description: {
+            type: "string",
+            description: "The advice. Plain text: a blank line between paragraphs, and '- ' or '1. ' at the start of a list line. Simple HTML also works; markdown headings and bold don't",
+          },
+          metric_ids: { type: "array", items: { type: "number" } },
+          outcome_ids: { type: "array", items: { type: "number" } },
+          activity_tracker_ids: { type: "array", items: { type: "number" } },
+          causes: { type: "array", items: { type: "string" } },
+          sub_causes: { type: "array", items: { type: "string" } },
+          approved: { type: "boolean", description: "Makerble staff only: share it with everyone on Explore Ideas" },
+          force: { type: "boolean", description: "Create it although Ideas with near-identical titles exist" },
+        },
+        required: ["organisation_id", "title", "description"],
+      },
+      handler: (p) => post("/ideas", p),
+    },
+
     {
       name: "makerble_explore_ideas",
       description:
