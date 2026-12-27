@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 480 Makerble MCP tool definitions.
+ * All 481 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -14521,6 +14521,72 @@ export function buildTools(api) {
         required: ["project_id", "criteria"],
       },
       handler: (body) => post("/contact_automations", body),
+    },
+
+    {
+      name: "makerble_update_contact_automation",
+      description:
+        "Change a Contact Automation (AlertTrigger), the same as saving its Edit page. Only what you send changes. " +
+        "criteria replaces the whole criteria, in the shape makerble_create_contact_automation takes. actions " +
+        "changes only the actions it names: fields you leave out of send_survey and in_app_alert stay as they were " +
+        "({enabled: false} switches one off); flags and change_status replace the whole list ([] removes them). " +
+        "active false pauses it, true resumes it. Its messages, 360° Surveys, reminders and escalation are kept, but " +
+        "can only be changed on its page. It can't move to another Project. Returns the Contact Automation. New " +
+        "criteria can make it act on many Contacts, so confirm with the user first. Every id must come from " +
+        "makerble_get_automation_options kind 'contact'. Requires an editor of the Organisation or of the Project." +
+        "\nWorkflow: (1) makerble_list_automations to find it and see what it does now. (2) To change its criteria, " +
+        "send active false with them. (3) makerble_preview_automation to see who it would act on. (4) After the " +
+        "user approves, makerble_set_automation_active to switch it back on.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The Contact Automation ID, from makerble_list_automations" },
+          active: { type: "boolean" },
+          criteria: {
+            type: "object",
+            properties: {
+              field: { type: "string", description: "An other_fields key, e.g. 'minutes_since_contact_enrolled'" },
+              current_field_id: { type: "number" },
+              relationship_category_id: { type: "number" },
+              event_state_id: { type: "number" },
+              condition: { type: "string" },
+              value: { type: "number" },
+              state_ids: { type: "array", items: { type: "number" } },
+              text: { type: "string" },
+              survey_id: { type: "number", description: "For field 'survey_verdict_is'" },
+              verdict_ids: { type: "array", items: { type: "number" } },
+            },
+            required: ["condition"],
+          },
+          actions: {
+            type: "object",
+            properties: {
+              send_survey: {
+                type: "object",
+                properties: {
+                  enabled: { type: "boolean", description: "false stops sending the Survey" },
+                  survey_id: { type: "number" }, via_email: { type: "boolean" }, via_sms: { type: "boolean" },
+                  email_message: { type: "string" }, sms_message: { type: "string" },
+                  expire: { type: "boolean", description: "true: the link works once" },
+                },
+              },
+              in_app_alert: {
+                type: "object",
+                properties: {
+                  enabled: { type: "boolean", description: "false switches the alert off" },
+                  message: { type: "string" },
+                  recipients: { type: "array", items: { type: "string", enum: ["beneficiary_workers", "project_editors", "charity_editors", "charity_relationships"] } },
+                  user_ids: { type: "array", items: { type: "number" } },
+                },
+              },
+              change_status: { type: "array", items: { type: "object", properties: { status_id: { type: ["number", "string"] } } } },
+              flags: { type: "array", items: { type: "object", properties: { flag_id: { type: "number" }, description: { type: "string" } } } },
+            },
+          },
+        },
+        required: ["id"],
+      },
+      handler: ({ id, ...body }) => patch(`/contact_automations/${id}`, body),
     },
 
     {
