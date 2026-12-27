@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 490 Makerble MCP tool definitions.
+ * All 497 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10,6 +10,28 @@ import {
   ErrorCode,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
+
+// What makerble_create_task and makerble_update_task can set (CP-8845).
+const TASK_ASSIGNEE_SETTINGS = ["only_me", "individual_list", "only_charity_colleagues", "only_project_colleagues", "charity_plus_network"];
+const TASK_SHARE_SETTINGS = ["everyone", "only_charity_colleagues", "only_project_colleagues", "only_me", "charity_plus_network"];
+const TASK_FIELDS = {
+  name: { type: "string", description: "What to do, e.g. 'Call Amara's school'" },
+  description: { type: "string", description: "More detail" },
+  deadline: { type: ["string", "null"], description: "YYYY-MM-DD, or YYYY-MM-DD HH:MM. null removes it" },
+  done: { type: "boolean", description: "true marks it done, false undoes that" },
+  beneficiary_id: { type: ["number", "null"], description: "The Contact (Beneficiary) it is about" },
+  charity_id: { type: "number", description: "The Organisation (Charity). Left out: the Contact's" },
+  source_story_id: { type: ["number", "null"], description: "The story (Survey Response or case note) the task was made from, which the user must be able to see. null removes it" },
+  assignee_ids: { type: "array", items: { type: "number" }, description: "The ids of the people (Users) to do it" },
+  assignee_setting: { type: "string", enum: TASK_ASSIGNEE_SETTINGS, description: "Instead of assignee_ids, to give it to a group: everyone in the Organisation, everyone on its Projects, or the Organisation and its network. only_me is the task's creator" },
+  share_setting: { type: "string", enum: TASK_SHARE_SETTINGS, description: "Who else its details are shared with" },
+  project_ids: { type: "array", items: { type: "number" }, description: "Projects (workspaces) it belongs to" },
+  case_ids: { type: "array", items: { type: "number" }, description: "Cases it belongs to" },
+  survey_ids: { type: "array", items: { type: "number" }, description: "Surveys (Story Categories) it relates to" },
+  indicator_ids: { type: "array", items: { type: "number" }, description: "Metrics (Indicators) it relates to" },
+  change_ids: { type: "array", items: { type: "number" }, description: "Activity Trackers (Changes) it relates to" },
+  outcome_ids: { type: "array", items: { type: "number" }, description: "Outcomes it relates to" },
+};
 
 // The settings that makerble_create_event_format and makerble_update_event_format share for an Event Format's
 // Activity Tracker and fields (CP-9596).
@@ -3964,6 +3986,64 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_update_case",
+      description:
+        "Edit an existing Case, including reassigning it. Changes only what you send, and changes nothing " +
+        "if anything sent is wrong. To reassign a Case, send case_owner_id alone; to reassign several, " +
+        "find them with makerble_list_cases (each has its owner_id) and call this once for each. " +
+        "To close or reopen a Case, use makerble_close_case. Newly assigned colleagues are emailed, so " +
+        "check with the user before changing who a Case is assigned to. The Case Owner and the project's and " +
+        "organisation's editors can change a Case; a Case Worker who isn't one of those can't. Returns the Case.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          case_id: { type: "number", description: "From makerble_list_cases" },
+          title: { type: "string" },
+          description: { type: "string" },
+          case_owner_id: {
+            type: "number",
+            description: "User ID of the new Case Owner, a colleague in the Case's project or an editor in its organisation (makerble_list_users)",
+          },
+          case_worker_ids: {
+            type: "array",
+            items: { type: "number" },
+            description: "User IDs of all the Case Workers. This replaces the current ones, so include those who stay.",
+          },
+          custom_field_categories_definition: {
+            type: "object",
+            description:
+              "Answers to change: {question ID: answer}, where a question ID is a cfcds ID from makerble_list_case_forms. " +
+              "Answers left out stay as they are; null removes one. A select question takes the ID of one of its choices.",
+          },
+        },
+        required: ["case_id"],
+      },
+      handler: ({ case_id, title, description, ...body }) =>
+        patch(`/cases/${case_id}`, {
+          ...body,
+          ...(title !== undefined || description !== undefined ? { case: { title, description } } : {}),
+        }),
+    },
+
+    {
+      name: "makerble_close_case",
+      description:
+        "Close a Case, or reopen a closed one with reopen: true. Records who did it and when in the Case's " +
+        "history, which Workflow Trackers count. There is no field for the outcome of a Case: to record one, " +
+        "answer a Case Form question with makerble_update_case first. If the project requires a survey " +
+        "before its Cases are closed, the Case stays open and the error names the surveys. Returns the Case.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          case_id: { type: "number", description: "From makerble_list_cases" },
+          reopen: { type: "boolean", description: "true to reopen a closed Case. Default false." },
+        },
+        required: ["case_id"],
+      },
+      handler: ({ case_id, reopen }) => post(`/cases/${case_id}/${reopen ? "reopen" : "close"}`, {}),
+    },
+
+    {
       name: "makerble_list_case_forms",
       description:
         "List all Case Forms (Custom Field Categories) — field schemas for creating Cases.",
@@ -3976,6 +4056,55 @@ export function buildTools(api) {
         },
       },
       handler: (p) => get("/custom_field_categories", p),
+    },
+
+    {
+      name: "makerble_create_case_form",
+      description:
+        "Create a Case Form (Custom Field Category): the questions an organisation answers on each Case, e.g. 'Debt " +
+        "advice'. Only for casework; a form that records a person's details is a Contact Form " +
+        "(makerble_create_contact_form). First call makerble_list_case_filter_fields and reuse the questions that fit, so " +
+        "their answers add up across forms. For a new question answered from a set of choices, look for a List with " +
+        "makerble_search_library and pass its list_id: its choices are copied. The user must be an Organisation Admin " +
+        "(otherwise 404). Nothing is created unless everything is. If a new question has the same or a near-identical name " +
+        "to one the organisation has, or the form's name is taken, you get a 409 error listing the duplicates: reuse them, or " +
+        "call again with force: true only if none fits. force doesn't allow a repeated form name. Returns data: the form's id, " +
+        "name and fields in order. To open Cases with it, a project also needs Cases turned on in its Project Preferences.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The id of the organisation (Charity) that will own it" },
+          name: { type: "string", description: "The form's name, e.g. 'Debt advice'" },
+          project_ids: { type: "array", items: { type: "number" }, description: "The projects whose Cases use it. Leave out for every project" },
+          questions: {
+            type: "array",
+            description: "The questions in order, at most 50. Each has exactly one of custom_field_definition_id or new_question",
+            items: {
+              type: "object",
+              properties: {
+                custom_field_definition_id: { type: "number", description: "Reuse this question: an id from makerble_list_case_filter_fields" },
+                new_question: {
+                  type: "object",
+                  properties: {
+                    name: { type: "string", description: "A short label, e.g. 'Total debt'" },
+                    field_type: {
+                      type: "string",
+                      enum: ["string", "text", "boolean", "integer", "float", "date", "time", "datetime", "ratio_set", "media", "section", "email_address"],
+                      description: "string is a short answer, text a long one, ratio_set a choice from a List, media a file, section a heading",
+                    },
+                    choices: { type: "array", items: { type: "string" }, description: "ratio_set only: at least 2 choices, in order" },
+                    list_id: { type: "number", description: "ratio_set only: copy the choices of this List instead" },
+                  },
+                  required: ["name", "field_type"],
+                },
+              },
+            },
+          },
+          force: { type: "boolean", description: "True to create new questions even though near-identical ones exist (see the 409 response)" },
+        },
+        required: ["organisation_id", "name", "questions"],
+      },
+      handler: (p) => post("/case_forms", p),
     },
 
     // ── Teams ─────────────────────────────────────────────────────────────────
@@ -8574,6 +8703,70 @@ export function buildTools(api) {
         required: ["project_id", "contact_ids", "channel"],
       },
       handler: ({ project_id, ...p }) => post(`/projects/${project_id}/portal_links/send`, p),
+    },
+
+    // ── Tasks (CP-8845) ──────────────────────────────────────────────────────
+    {
+      name: "makerble_list_tasks",
+      description:
+        "List tasks (to-dos and reminders) the signed-in user can see on their Tasks page: those they created, " +
+        "were assigned or share as part of a group. With no filters it is that whole page, newest first, so for " +
+        "'my tasks' leave assignee_id out and send done false. Every filter sent must match. Returns each task's " +
+        "id, name, description, deadline, done, url (a link that opens the task in Makerble, to give the user), " +
+        "source_story_id (the story it was made from, null if there is none or the user can't see it), creator, Contact (Beneficiary), organisation (Charity), assignees, " +
+        "Projects, Cases, Surveys (Story Categories), Metrics (Indicators), Activity Trackers (Changes) and " +
+        "Outcomes, in the paginated envelope. The Tasks page marks a task as due this week when it is due today or in " +
+        "the next 7 days, so for 'this week' send those two dates. Use it to find a task's id for makerble_update_task.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          search: { type: "string", description: "Words in the name or description" },
+          done: { type: "boolean", description: "true for done tasks, false for those still to do" },
+          deadline_from: { type: "string", description: "Due on or after this date (YYYY-MM-DD)" },
+          deadline_to: { type: "string", description: "Due on or before this date (YYYY-MM-DD), that whole day included" },
+          assignee_id: { type: "number", description: "Tasks assigned to this colleague (User) by name. A task assigned to a group names nobody" },
+          assignee_setting: { type: "string", enum: TASK_ASSIGNEE_SETTINGS, description: "Who the task is for" },
+          share_setting: { type: "string", enum: TASK_SHARE_SETTINGS, description: "Who else its details are shared with" },
+          created_by: { type: "number", description: "Tasks this User created" },
+          charity_id: { type: "number", description: "The Organisation (Charity)" },
+          beneficiary_id: { type: "number", description: "Tasks about this Contact (Beneficiary)" },
+          project_id: { type: "number", description: "Tasks in this Project (workspace)" },
+          case_id: { type: "number" },
+          survey_id: { type: "number", description: "Tasks about this Survey (Story Category)" },
+          indicator_id: { type: "number", description: "Tasks about this Metric (Indicator)" },
+          change_id: { type: "number", description: "Tasks about this Activity Tracker (Change)" },
+          outcome_id: { type: "number" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, max 200" },
+          last_synced_datetime: { type: "string", description: "Only tasks changed since then" },
+        },
+      },
+      handler: (params) => get("/tasks", params),
+    },
+    {
+      name: "makerble_create_task",
+      description:
+        "Create a task (a to-do or reminder). Only name is required. Without assignee_ids it is the signed-in user's " +
+        "own. Assigning it to a colleague puts it on their Tasks page and may notify them, so confirm with the user " +
+        "first. Look ids up and never guess them: Contacts with makerble_list_contacts, colleagues with " +
+        "makerble_list_users, Projects with makerble_list_projects. If several people match a name, ask which one. " +
+        "Returns the task, with url, a link that opens it in Makerble.",
+      inputSchema: { type: "object", properties: TASK_FIELDS, required: ["name"] },
+      handler: (task) => post("/tasks", { task }),
+    },
+    {
+      name: "makerble_update_task",
+      description:
+        "Change a task, mark it done (done true) or undo that (done false). Find its id with makerble_list_tasks; if " +
+        "several could be the one meant, ask which. Send only what changes. A list replaces the one the task has, so " +
+        "include those to keep, and [] empties it. Confirm with the user before changing or completing a task that " +
+        "is assigned to someone else. Returns the task, with url, a link that opens it. 404 means the user can't see it.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The task's ID, from makerble_list_tasks" }, ...TASK_FIELDS },
+        required: ["id"],
+      },
+      handler: ({ id, ...task }) => patch(`/tasks/${id}`, { task }),
     },
 
     // ── Calendar Feeds ────────────────────────────────────────────────────────
@@ -13577,6 +13770,43 @@ export function buildTools(api) {
     },
 
     // ── Explore Ideas (CP-8870) ───────────────────────────────────────────────
+    {
+      name: "makerble_create_idea",
+      description:
+        "Create an Idea (a Tip): a short piece of practical advice staff save so their colleagues can reuse it, such as how " +
+        "to run a CV clinic or what to do when people stop coming. Look for one that already covers it first " +
+        "(makerble_search_library with idea, then makerble_explore_ideas). Write it as the advice itself: the problem, how to " +
+        "spot it and what to do, in 150 to 400 words. Never include a Contact's name or details that would identify them: " +
+        "every colleague can read it. Tag it to the Metrics (metric_ids), Outcomes (outcome_ids) and Activity trackers " +
+        "(activity_tracker_ids) it helps with, found with makerble_search_library, so it appears where people work on them. " +
+        "causes and sub_causes (each under one of the causes) are names exactly as Makerble lists them. You can make one for " +
+        "any organisation you belong to. Colleagues in the organisation can see it straight away and nobody else can, unless " +
+        "you are Makerble staff and send approved: true. A title the organisation already uses returns a 409 error: choose " +
+        "another. So does a near-identical title to an Idea you could reuse, listed in duplicates: reuse it, or send force: " +
+        "true if it doesn't fit. An id you can't see returns a 404 error naming it, and nothing is created. Returns data: the " +
+        "Idea's id, type, name, owner, description and approved.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The organisation (Charity) that will own it; you must belong to it" },
+          title: { type: "string", description: "What it helps with, at most 255 characters, e.g. 'Running a CV clinic that people come back to'" },
+          description: {
+            type: "string",
+            description: "The advice. Plain text: a blank line between paragraphs, and '- ' or '1. ' at the start of a list line. Simple HTML also works; markdown headings and bold don't",
+          },
+          metric_ids: { type: "array", items: { type: "number" } },
+          outcome_ids: { type: "array", items: { type: "number" } },
+          activity_tracker_ids: { type: "array", items: { type: "number" } },
+          causes: { type: "array", items: { type: "string" } },
+          sub_causes: { type: "array", items: { type: "string" } },
+          approved: { type: "boolean", description: "Makerble staff only: share it with everyone on Explore Ideas" },
+          force: { type: "boolean", description: "Create it although Ideas with near-identical titles exist" },
+        },
+        required: ["organisation_id", "title", "description"],
+      },
+      handler: (p) => post("/ideas", p),
+    },
+
     {
       name: "makerble_explore_ideas",
       description:
