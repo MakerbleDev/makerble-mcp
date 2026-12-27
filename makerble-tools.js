@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 489 Makerble MCP tool definitions.
+ * All 492 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10,6 +10,27 @@ import {
   ErrorCode,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
+
+// What makerble_create_task and makerble_update_task can set (CP-8845).
+const TASK_ASSIGNEE_SETTINGS = ["only_me", "individual_list", "only_charity_colleagues", "only_project_colleagues", "charity_plus_network"];
+const TASK_SHARE_SETTINGS = ["everyone", "only_charity_colleagues", "only_project_colleagues", "only_me", "charity_plus_network"];
+const TASK_FIELDS = {
+  name: { type: "string", description: "What to do, e.g. 'Call Amara's school'" },
+  description: { type: "string", description: "More detail" },
+  deadline: { type: ["string", "null"], description: "YYYY-MM-DD, or YYYY-MM-DD HH:MM. null removes it" },
+  done: { type: "boolean", description: "true marks it done, false undoes that" },
+  beneficiary_id: { type: ["number", "null"], description: "The Contact (Beneficiary) it is about" },
+  charity_id: { type: "number", description: "The Organisation (Charity). Left out: the Contact's" },
+  assignee_ids: { type: "array", items: { type: "number" }, description: "The ids of the people (Users) to do it" },
+  assignee_setting: { type: "string", enum: TASK_ASSIGNEE_SETTINGS, description: "Instead of assignee_ids, to give it to a group: everyone in the Organisation, everyone on its Projects, or the Organisation and its network. only_me is the task's creator" },
+  share_setting: { type: "string", enum: TASK_SHARE_SETTINGS, description: "Who else its details are shared with" },
+  project_ids: { type: "array", items: { type: "number" }, description: "Projects (workspaces) it belongs to" },
+  case_ids: { type: "array", items: { type: "number" }, description: "Cases it belongs to" },
+  survey_ids: { type: "array", items: { type: "number" }, description: "Surveys (Story Categories) it relates to" },
+  indicator_ids: { type: "array", items: { type: "number" }, description: "Metrics (Indicators) it relates to" },
+  change_ids: { type: "array", items: { type: "number" }, description: "Activity Trackers (Changes) it relates to" },
+  outcome_ids: { type: "array", items: { type: "number" }, description: "Outcomes it relates to" },
+};
 
 // The settings that makerble_create_event_format and makerble_update_event_format share for an Event Format's
 // Activity Tracker and fields (CP-9596).
@@ -8574,6 +8595,68 @@ export function buildTools(api) {
         required: ["project_id", "contact_ids", "channel"],
       },
       handler: ({ project_id, ...p }) => post(`/projects/${project_id}/portal_links/send`, p),
+    },
+
+    // ── Tasks (CP-8845) ──────────────────────────────────────────────────────
+    {
+      name: "makerble_list_tasks",
+      description:
+        "List tasks (to-dos and reminders) the signed-in user can see on their Tasks page: those they created, " +
+        "were assigned or share as part of a group. With no filters it is that whole page, newest first, so for " +
+        "'my tasks' leave assignee_id out and send done false. Every filter sent must match. Returns each task's " +
+        "id, name, description, deadline, done, creator, Contact (Beneficiary), organisation (Charity), assignees, " +
+        "Projects, Cases, Surveys (Story Categories), Metrics (Indicators), Activity Trackers (Changes) and " +
+        "Outcomes, in the paginated envelope. Use it to find a task's id for makerble_update_task.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          search: { type: "string", description: "Words in the name or description" },
+          done: { type: "boolean", description: "true for done tasks, false for those still to do" },
+          deadline_from: { type: "string", description: "Due on or after this date (YYYY-MM-DD)" },
+          deadline_to: { type: "string", description: "Due on or before this date (YYYY-MM-DD), that whole day included" },
+          assignee_id: { type: "number", description: "Tasks assigned to this colleague (User) by name. A task assigned to a group names nobody" },
+          assignee_setting: { type: "string", enum: TASK_ASSIGNEE_SETTINGS, description: "Who the task is for" },
+          share_setting: { type: "string", enum: TASK_SHARE_SETTINGS, description: "Who else its details are shared with" },
+          created_by: { type: "number", description: "Tasks this User created" },
+          charity_id: { type: "number", description: "The Organisation (Charity)" },
+          beneficiary_id: { type: "number", description: "Tasks about this Contact (Beneficiary)" },
+          project_id: { type: "number", description: "Tasks in this Project (workspace)" },
+          case_id: { type: "number" },
+          survey_id: { type: "number", description: "Tasks about this Survey (Story Category)" },
+          indicator_id: { type: "number", description: "Tasks about this Metric (Indicator)" },
+          change_id: { type: "number", description: "Tasks about this Activity Tracker (Change)" },
+          outcome_id: { type: "number" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, max 200" },
+          last_synced_datetime: { type: "string", description: "Only tasks changed since then" },
+        },
+      },
+      handler: (params) => get("/tasks", params),
+    },
+    {
+      name: "makerble_create_task",
+      description:
+        "Create a task (a to-do or reminder). Only name is required. Without assignee_ids it is the signed-in user's " +
+        "own. Assigning it to a colleague puts it on their Tasks page and may notify them, so confirm with the user " +
+        "first. Look ids up and never guess them: Contacts with makerble_list_contacts, colleagues with " +
+        "makerble_list_users, Projects with makerble_list_projects. If several people match a name, ask which one. " +
+        "Returns the task.",
+      inputSchema: { type: "object", properties: TASK_FIELDS, required: ["name"] },
+      handler: (task) => post("/tasks", { task }),
+    },
+    {
+      name: "makerble_update_task",
+      description:
+        "Change a task, mark it done (done true) or undo that (done false). Find its id with makerble_list_tasks; if " +
+        "several could be the one meant, ask which. Send only what changes. A list replaces the one the task has, so " +
+        "include those to keep, and [] empties it. Confirm with the user before changing or completing a task that " +
+        "is assigned to someone else. Returns the task. 404 means the user can't see it.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The task's ID, from makerble_list_tasks" }, ...TASK_FIELDS },
+        required: ["id"],
+      },
+      handler: ({ id, ...task }) => patch(`/tasks/${id}`, { task }),
     },
 
     // ── Calendar Feeds ────────────────────────────────────────────────────────
