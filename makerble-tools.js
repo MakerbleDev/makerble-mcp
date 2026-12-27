@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 485 Makerble MCP tool definitions.
+ * All 489 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -2348,6 +2348,29 @@ export function buildTools(api) {
     },
 
     {
+      name: "makerble_create_flag",
+      description:
+        "Create a Flag (Contact Flag), e.g. \"Safeguarding concern\", that colleagues can raise on Contacts (Beneficiaries) in an " +
+        "organisation. Call makerble_list_flags first and reuse one that fits. Only an Organisation Admin can create one, and " +
+        "only while the organisation has Contact Flags turned on (otherwise 403). Everyone in the organisation can use it " +
+        "unless you give restricted_team_ids (ids from makerble_list_teams): then only members of those Teams can, so you " +
+        "won't see it in makerble_list_flags unless you are in one. It isn't on any Contact until you raise it with " +
+        "makerble_label_contacts (label_kind 'flag'). Invalid details return 422 with errors. " +
+        "Returns the Flag: id, name, color, restricted_team_ids, created_at and updated_at.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation. Optional if you belong to only one organisation." },
+          name: { type: "string" },
+          color: { type: "string", description: "Hex colour, e.g. '#C2185B'" },
+          restricted_team_ids: { type: "array", items: { type: "number" }, description: "Only these Teams of the organisation may use the Flag. Leave out for everyone" },
+        },
+        required: ["name", "color"],
+      },
+      handler: (body) => post("/flags", body),
+    },
+
+    {
       name: "makerble_list_labels",
       description:
         "List the Labels (Story Labels) of your organisations. Organisations use Labels to code Stories and survey " +
@@ -2540,6 +2563,26 @@ export function buildTools(api) {
         },
       },
       handler: (p) => get("/skills", p),
+    },
+
+    {
+      name: "makerble_create_specialism",
+      description:
+        "Create a Specialism (called a skill in the API), e.g. \"Eating disorders\", for an organisation. Call " +
+        "makerble_list_specialisms first and reuse one that fits. Only an Organisation Admin can create one (others get " +
+        "403). Then give it to colleagues with makerble_set_colleague_specialisms, record which Contacts need it with " +
+        "makerble_label_contacts (label_kind 'skill_required'), or link it to Contact form answers with " +
+        "makerble_link_specialism_to_answers. Invalid details return 422 with errors. " +
+        "Returns the Specialism: id, name, linked_answers (empty at first), created_at and updated_at.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation. Optional if you belong to only one organisation." },
+          name: { type: "string" },
+        },
+        required: ["name"],
+      },
+      handler: (body) => post("/skills", body),
     },
 
     {
@@ -8229,6 +8272,43 @@ export function buildTools(api) {
         required: ["charity_id", "name"],
       },
       handler: (body) => post("/guest_statuses", body),
+    },
+
+    {
+      name: "makerble_list_event_roles",
+      description:
+        "List an organisation's Event Roles, e.g. \"Lead facilitator\": the role a guest or member of staff has at an event. " +
+        "An event only accepts the roles its Event Format offers; makerble_get_event_form lists those. Any member of the " +
+        "organisation can list them. Returns { page, page_size, page_count, total_count, data: [{ id, name, charity_id, created_at, " +
+        "updated_at }] }, by name.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation. Optional if you belong to only one organisation." },
+          page: { type: "number" },
+          per_page: { type: "number" },
+          last_synced_datetime: { type: "string" },
+        },
+      },
+      handler: (p) => get("/event_roles", p),
+    },
+
+    {
+      name: "makerble_create_event_role",
+      description:
+        "Create an Event Role, e.g. \"Lead facilitator\", that guests and staff can have at an organisation's events. Call " +
+        "makerble_list_event_roles first and reuse one that fits. Only an Organisation Admin can create one (others get 403). " +
+        "An event accepts it as event_role_id only once its Event Format offers it (makerble_get_event_form lists the roles " +
+        "an event accepts). Invalid details return 422 with errors. Returns the Event Role: id, name, charity_id, created_at and updated_at.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The organisation. Optional if you belong to only one organisation." },
+          name: { type: "string" },
+        },
+        required: ["name"],
+      },
+      handler: (body) => post("/event_roles", body),
     },
 
     {
