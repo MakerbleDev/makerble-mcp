@@ -9872,7 +9872,8 @@ export function buildTools(api) {
         "Feature Launches and, through those launches, their announcements, its own social posts, its Makerble User " +
         "Guide articles (each in a category such as create or manage), its deep links (each with its url), and the " +
         "visual assets (AppCards image, GIF and Vimeo videos, App Usage animations and titled Vimeo Videos), the " +
-        "Create menu item whose button it overrides (with that button's headline, description and imagery), and the " +
+        "Create menu item whose button it overrides (with that button's headline, description and imagery), the module " +
+        "and text of its card on a Customisations page (module_key and customisation_description), and the " +
         "LLM tools, API v2 endpoints and MCP tools that work with it. has and missing say which completeness " +
         "checks it passes: intro, tour, user_guide, deep_links, appcards, api and mcp. Use search to find a capability by " +
         "name, and missing to find the ones that lack something (e.g. missing: user_guide). Use this when " +
@@ -9978,6 +9979,9 @@ export function buildTools(api) {
         "is about to do (e.g. \"Create a form\" for Contact bio form) and immersive_descriptions is a list of up to 6 " +
         "short messages shown as bullet points; sending it replaces the whole list. An empty one falls back to the " +
         "button's Create menu icon, name or description.\n\n" +
+        "Customisations page (where an organisation changes how Makerble is set up): module_key is the module the " +
+        "capability belongs to, which chooses its page and its card's colour: spaces, crm, scheduling, surveys, impact " +
+        "or admin. customisation_description is the short text on its card. null clears either.\n\n" +
         "Workflow: search makerble_list_capabilities by name first and update the capability if it exists.",
       inputSchema: {
         type: "object",
@@ -10097,6 +10101,12 @@ export function buildTools(api) {
             items: { type: "string" },
             description: "Up to 6 messages of up to 200 characters each, in order",
           },
+          module_key: {
+            type: ["string", "null"],
+            enum: ["spaces", "crm", "scheduling", "surveys", "impact", "admin", null],
+            description: "The module whose Customisations page its card is on",
+          },
+          customisation_description: { type: ["string", "null"], description: "Up to 300 characters: the text on its Customisations page card" },
         },
       },
       handler: ({ id, ...body }) => (id ? patch(`/capabilities/${id}`, body) : post("/capabilities", body)),
