@@ -12429,8 +12429,9 @@ export function buildTools(api) {
       name: "makerble_get_report_template",
       description:
         "Read one Report Template with its questions, in order, each with its Expected Outputs and their " +
-        "output_settings: a Narrative's word_limit, a Table's columns, row_mode and fixed_row_labels, and a " +
-        "Makerble data block's preset and settings (makerble_data). Use it " +
+        "output_settings: a Narrative's word_limit, a Table's columns, row_mode and fixed_row_labels, and, when " +
+        "the answer comes from the organisation's own data (makerble_data), its preset (what it shows), display " +
+        "and settings. Without makerble_data, whoever writes the answer decides where it comes from. Use it " +
         "to see what a Report must answer, and in what shape, before writing its answers with " +
         "makerble_update_report_answer. Returns 404 for a template the user can't see.",
       inputSchema: {
@@ -12447,9 +12448,15 @@ export function buildTools(api) {
         "Create a Report Template, or change one (pass id), the same as the Create/Edit Report Template page. " +
         "Each question has a question_title, optional guidance_notes (what the recipient asked for) and nuance " +
         "(things to bear in mind), and expected_output_types: any of narrative, number, chart, table and " +
-        "makerble_data. makerble_data is a Makerble data block: figures each Report fills from its own data " +
-        "(its timeframe, projects and albums, and Exclusive Focus) instead of someone typing them in. Choose " +
-        "the preset with makerble_list_report_data_presets, matching a requirement's answer shapes, and set " +
+        "makerble_data. Decide each question in the order the form asks. (1) Where should the answer come from? " +
+        "To let ReportMaker, or whoever writes the answer, choose, leave makerble_data out and list any of " +
+        "narrative, number, chart and table. To choose the source yourself, include makerble_data: figures each " +
+        "Report fills from its own data (its timeframe, projects and albums, and Exclusive Focus) instead of " +
+        "someone typing them in. (2) What to show: the preset. Metrics: key_figures (Totals), target_vs_actual " +
+        "(Against target) or distance_travelled (Change over time). Contacts: contact_breakdown (Breakdown by a " +
+        "field). Events: sessions_and_attendance (Sessions, hours and attendance). (3) How should it be " +
+        "displayed? One display the preset allows. makerble_list_report_data_presets gives each preset's " +
+        "settings, displays and answer shapes. The source itself isn't stored: it follows from the preset. Set " +
         "output_settings.makerble_data: {preset, display, and the preset's settings}, e.g. {preset: " +
         "'target_vs_actual', display: 'table', metrics: ['Change:12', {type: 'CohortTracker', id: 4}]}. Metrics " +
         "(trackers) are 'Type:id' with type Change, Indicator, CohortTracker, WorkflowTracker, FilteredMetric " +
@@ -12507,7 +12514,7 @@ export function buildTools(api) {
                     },
                     makerble_data: {
                       type: "object",
-                      description: "The Makerble data block, for makerble_data. See makerble_list_report_data_presets for each preset's settings.",
+                      description: "What to show from the organisation's own data and how to display it, for makerble_data. See makerble_list_report_data_presets for each preset's settings.",
                       properties: {
                         preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"] },
                         display: { type: "string", enum: ["table", "bar_chart", "pie_chart", "line_chart", "figures"], description: "One the preset allows; default its first" },
@@ -12730,11 +12737,11 @@ export function buildTools(api) {
                 wording: { type: "string", description: "The funder's own words" },
                 answer_shape: { type: "string", enum: ["count", "sum", "average", "ratio", "share_meeting_threshold", "change_over_time", "breakdown", "quote"] },
                 answer_format: { type: "string", enum: ["narrative", "number", "table", "makerble_data"] },
-                answer_preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"], description: "The Makerble data preset, for makerble_data" },
+                answer_preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"], description: "What to show from the organisation's own data, for makerble_data" },
                 recommended_source: {
                   type: "object",
                   description:
-                    "Where the answer comes from: kind is preset (a Makerble data block), tracker (an existing tracker in a data " +
+                    "Where the answer comes from: kind is preset (figures filled from the organisation's own data), tracker (an existing tracker in a data " +
                     "block), new_tracker (a tracker still to be made), tool (a ReportMaker read tool) or stories (worked out from " +
                     "Stories, the last resort), e.g. {kind: 'tracker', key: 'CohortTracker', label: \"From the Cohort Tracker 'Attending 80% or more'\"}",
                 },
@@ -12763,7 +12770,7 @@ export function buildTools(api) {
         "question_id, question_title, expected_output_types, output_settings, narrative_content (HTML), " +
         "number_content, word_count, words_over_limit (null when within the word limit), table_columns, " +
         "table_rows, table_changed_in_template, ai_status (whether Makerble ReportMaker is writing it) and " +
-        "data_gaps. A question with a Makerble data block also has data_status (empty, queued, filling, filled " +
+        "data_gaps. A question whose answer comes from the organisation's own data (makerble_data) also has data_status (empty, queued, filling, filled " +
         "or failed), data_block (its frozen figures: columns, rows, notes, missing_metrics and chart, or error), " +
         "data_taken_at, data_scope, data_scope_changed (the Report's timeframe, projects or focus changed since " +
         "the figures were taken), data_settings (this Report's own metrics) and written_against_data_at (the " +
@@ -12823,13 +12830,14 @@ export function buildTools(api) {
       handler: ({ report_id, question_id, ...body }) => patch(`/reports/${report_id}/contents/${question_id}`, body),
     },
 
-    // ── Makerble data blocks (CP-9391) ────────────────────────────────────────
+    // ── Report figures filled from the organisation's data (CP-9391, CP-9640) ──
     {
       name: "makerble_list_report_data_presets",
       description:
-        "List what a Makerble data block in a Report Template can show: Target vs actual, Key figures, Contact " +
-        "breakdown (Contacts by age band or a Dropdown), Distance travelled (improved, same, worse on a Choice " +
-        "metric) and Sessions and attendance. Each preset has its settings, the displays it allows, an " +
+        "List what a Report Template question (makerble_data) can show from the organisation's own data, by source. " +
+        "Metrics: Key figures (Totals on the form), Target vs actual (Against target) and Distance travelled " +
+        "(Change over time: improved, same, worse on a Choice metric). Contacts: Contact breakdown (Breakdown by " +
+        "a field: age band or a Dropdown). Events: Sessions and attendance. Each preset has its settings, the displays it allows, an " +
         "'answers questions like' description, and answer_shapes from the shared list (count, sum, average, " +
         "ratio, share_meeting_threshold, change_over_time, breakdown, quote). Use the answer shapes to match a " +
         "funder's requirement to a preset, then the description to choose between presets that match, before " +
@@ -12841,7 +12849,7 @@ export function buildTools(api) {
     {
       name: "makerble_refresh_report_data",
       description:
-        "Fill or refresh a Makerble data block on a Report (Fill from data / Refresh from data on Write the " +
+        "Fill or refresh the figures an answer takes from the organisation's own data (Fill from data / Refresh from data on Write the " +
         "Content). The figures are taken in the background from the Report's timeframe, projects and albums, and " +
         "Exclusive Focus, and stay frozen until refreshed again, so ask before refreshing a Report that may " +
         "already have been sent. Answers 202 with the answer in data_status queued; read it again with " +
@@ -12853,7 +12861,7 @@ export function buildTools(api) {
         type: "object",
         properties: {
           report_id: { type: "number" },
-          question_id: { type: "number", description: "The Report Template question with the Makerble data block" },
+          question_id: { type: "number", description: "The Report Template question whose answer comes from the organisation's own data (makerble_data)" },
           metrics: { type: "array", items: { type: "string" }, description: "Optional: this Report's own metrics, e.g. ['Change:12']" },
         },
         required: ["report_id", "question_id"],
