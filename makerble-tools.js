@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 483 Makerble MCP tool definitions.
+ * All 485 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -12609,7 +12609,11 @@ export function buildTools(api) {
         "or FormulaTracker. For a group of people, e.g. 'young women in work', choose a filtered version " +
         "(FilteredMetric) or a Cohort Tracker that already has that filter: a Report's Exclusive Focus can't " +
         "give Cohort, Workflow or Formula Tracker figures. Pair makerble_data with narrative when the " +
-        "recipient also wants commentary. " +
+        "recipient also wants commentary. To say exactly what the answer is written from, set output_settings.sources " +
+        "to metrics, Survey questions and Bio form fields found with makerble_search_report_sources, e.g. sources: " +
+        "['Indicator:7', 'SurveyQuestion:31']. ReportMaker then takes figures only from those (and from " +
+        "makerble_data, if set) and quotes from the chosen Survey questions first; anything they don't answer is " +
+        "listed as a data gap. Leave sources out to let ReportMaker choose. " +
         "output_settings holds each output's settings: word_limit (a whole number) for a narrative the " +
         "recipient limits, e.g. 'max 250 words'; writing_style for how a narrative should be written ('How should " +
         "it be written?' on the form), e.g. 'Start with the headline number, then one quote. Avoid jargon.'; " +
@@ -12661,6 +12665,11 @@ export function buildTools(api) {
                         row_mode: { type: "string", enum: ["reporter_adds", "fixed"], description: "Default reporter_adds" },
                         fixed_row_labels: { type: "array", items: { type: "string" }, description: "One per row, for row_mode fixed" },
                       },
+                    },
+                    sources: {
+                      type: "array",
+                      description: "What the answer is written from: 'Type:id' or {type, id}, from makerble_search_report_sources. Replaces the current list; leave out to let ReportMaker choose",
+                      items: { anyOf: [{ type: "string" }, { type: "object", properties: { type: { type: "string" }, id: { type: "number" } } }] },
                     },
                     makerble_data: {
                       type: "object",
@@ -12920,7 +12929,9 @@ export function buildTools(api) {
         "question_id, question_title, expected_output_types, output_settings, narrative_content (HTML), " +
         "number_content, word_count, words_over_limit (null when within the word limit), table_columns, " +
         "table_rows, table_changed_in_template, ai_status (whether Makerble ReportMaker is writing it) and " +
-        "data_gaps. A question whose answer comes from the organisation's own data (makerble_data) also has data_status (empty, queued, filling, filled " +
+        "data_gaps, sources (what this Report's answer is written from; empty when ReportMaker chooses), " +
+        "sources_changed_at (when they were changed for this Report) and commentary_outdated (the Narrative was " +
+        "written against older data or other sources). A question whose answer comes from the organisation's own data (makerble_data) also has data_status (empty, queued, filling, filled " +
         "or failed), data_block (its frozen figures: columns, rows, notes, missing_metrics and chart, or error), " +
         "data_taken_at, data_scope, data_scope_changed (the Report's timeframe, projects or focus changed since " +
         "the figures were taken), data_settings (this Report's own metrics) and written_against_data_at (the " +
@@ -13017,6 +13028,65 @@ export function buildTools(api) {
         required: ["report_id", "question_id"],
       },
       handler: ({ report_id, question_id, ...body }) => post(`/reports/${report_id}/contents/${question_id}/refresh_data`, body),
+    },
+
+    // ── What a Report answer is written from (CP-9642) ───────────────────────
+    {
+      name: "makerble_search_report_sources",
+      description:
+        "Search for what a report question can be answered from in Makerble: the organisation's metrics (trackers), " +
+        "Survey questions and Bio form fields. Use it before setting sources with makerble_save_report_template (for " +
+        "every Report made from the template) or makerble_change_report_answer_sources (for one Report). Give " +
+        "charity_id for a template, or report_id for a Report you can edit. Returns the list envelope {page, " +
+        "page_size, page_count, total_count, data}; each source has type (Change, Indicator, CohortTracker, " +
+        "WorkflowTracker, FormulaTracker, FilteredMetric, SurveyQuestion or BioField), id, name and detail (what it " +
+        "is, e.g. 'Numerical tracker' or 'Exit survey'). Fields hidden from the user are left out. Returns 404 " +
+        "for an organisation or Report the user can't use.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID, unless report_id is given" },
+          report_id: { type: "number", description: "A Report ID, to search on behalf of its organisation" },
+          query: { type: "string", description: "Part of the source's name; leave out to list them all" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Sources per page (default 10, max 200)" },
+        },
+      },
+      handler: (p) => get("/report_sources", p),
+    },
+
+    {
+      name: "makerble_change_report_answer_sources",
+      description:
+        "Change what one Report's answer to a question is written from (Change sources on Write the Content). It " +
+        "changes this Report only: its Report Template and other Reports stay as they are. Send only what should " +
+        "change. sources replaces the list ReportMaker writes from; [] lets ReportMaker choose again, unless the " +
+        "template's question needs at least one. For a question that shows figures (makerble_data), send metrics " +
+        "(Totals, Against target), breakdown_by and second_breakdown_by (Breakdown by a field) or tracker_id " +
+        "(Change over time). Changing those fills the figures again in the background: read the answer with " +
+        "makerble_get_report_answer until data_status is filled. An existing Narrative is kept and marked " +
+        "commentary_outdated, so offer to rewrite it. Use it when a template copied from another organisation names " +
+        "sources this one doesn't have. Find sources with makerble_search_report_sources. Returns the answer; a " +
+        "source of another organisation, or one the user can't see, comes back in errors. Requires a Report " +
+        "Editor, a Report Reporter or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question's ID" },
+          sources: {
+            type: "array",
+            description: "'Type:id' or {type, id}, e.g. ['SurveyQuestion:31']",
+            items: { anyOf: [{ type: "string" }, { type: "object", properties: { type: { type: "string" }, id: { type: "number" } } }] },
+          },
+          metrics: { type: "array", items: { type: "string" }, description: "The metrics whose figures are shown, e.g. ['Change:12']" },
+          breakdown_by: { type: "string", description: "'age_band' or a Bio form Dropdown field's ID" },
+          second_breakdown_by: { type: "string", description: "A second field to split by; an empty string removes it" },
+          tracker_id: { type: "number", description: "A Choice metric (Indicator) with a success direction" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...body }) => patch(`/reports/${report_id}/contents/${question_id}/sources`, body),
     },
 
     // ── Explore Dropdowns (CP-8870) ───────────────────────────────────────────
