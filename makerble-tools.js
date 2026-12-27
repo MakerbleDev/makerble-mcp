@@ -12541,7 +12541,8 @@ export function buildTools(api) {
       name: "makerble_get_report_template",
       description:
         "Read one Report Template with its questions, in order, each with its Expected Outputs and their " +
-        "output_settings: a Narrative's word_limit, a Table's columns, row_mode and fixed_row_labels, and, when " +
+        "output_settings: a Narrative's word_limit, writing_style (how it should be written) and example_answer " +
+        "(a past answer to copy the style of, never its facts; only for the Organisation's own templates), a Table's columns, row_mode and fixed_row_labels, and, when " +
         "the answer comes from the organisation's own data (makerble_data), its preset (what it shows), display " +
         "and settings. Without makerble_data, whoever writes the answer decides where it comes from. Use it " +
         "to see what a Report must answer, and in what shape, before writing its answers with " +
@@ -12577,7 +12578,9 @@ export function buildTools(api) {
         "give Cohort, Workflow or Formula Tracker figures. Pair makerble_data with narrative when the " +
         "recipient also wants commentary. " +
         "output_settings holds each output's settings: word_limit (a whole number) for a narrative the " +
-        "recipient limits, e.g. 'max 250 words'; and for a table, table: {columns: [{heading, type: text|number}], " +
+        "recipient limits, e.g. 'max 250 words'; writing_style for how a narrative should be written ('How should " +
+        "it be written?' on the form), e.g. 'Start with the headline number, then one quote. Avoid jargon.'; " +
+        "example_answer for a past answer the user liked, only ever text the user gave you; and for a table, table: {columns: [{heading, type: text|number}], " +
         "row_mode: reporter_adds|fixed, fixed_row_labels: [...]}. Use a table for KPIs against targets, results " +
         "per pilot or a logic model. With row_mode fixed, every Report has one row per label and the first " +
         "column holds the labels. Questions are saved in the order given. When changing a template, give each " +
@@ -12609,6 +12612,8 @@ export function buildTools(api) {
                   type: "object",
                   properties: {
                     word_limit: { type: "number", description: "Narrative word limit; leave out for none" },
+                    writing_style: { type: "string", description: "How a Narrative should be written, up to 2,000 characters. Shared with the template" },
+                    example_answer: { type: "string", description: "A past answer whose style ReportMaker copies, not its facts, up to 10,000 characters. Never shown to another Organisation" },
                     table: {
                       type: "object",
                       properties: {
@@ -12924,7 +12929,7 @@ export function buildTools(api) {
         "question expecting a table, table_rows: one array of cells per row, in the order of the template's " +
         "columns. table_rows replaces the whole table. Cells beyond the columns are dropped, empty rows are " +
         "dropped, a cell in a Number column must be a number, and with fixed rows the first cell of each row is " +
-        "the template's label whatever you send. Keep a narrative within its word_limit: words_over_limit in " +
+        "the template's label whatever you send. Follow a narrative's writing_style, and its example_answer for style only, never its facts. Keep a narrative within its word_limit: words_over_limit in " +
         "the reply says how far over it is. Workflow: makerble_get_report_template (or " +
         "makerble_list_report_answers) to see each question's columns and limits, then this tool per question. " +
         "Requires a Report Editor, a Report Reporter or an Organisation Admin.",
