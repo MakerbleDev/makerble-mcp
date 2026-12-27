@@ -10371,9 +10371,13 @@ export function buildTools(api) {
         "edits it), category (find_out, create or improve, or null), user_roles (role keys; a prompt with roles " +
         "is shown only to people who hold at least one of them in their organisation, and none means everyone), " +
         "component_ids (Components such as Events; an organisation with a contract or order sees the prompt only " +
-        "if one of them is in its contracts or orders, and none means any organisation), position (the order), " +
+        "if one of them is in its contracts or orders, and none means any organisation), attachment_kinds " +
+        "(spreadsheet, document for a PDF or Word file, or image; a prompt with any is offered above the chat box " +
+        "once someone attaches that kind of file, up to two at a time, instead of in a new chat), maker (for an " +
+        "attached file, the maker it asks for, e.g. ImportMaker; it is offered only to people who can use that " +
+        "maker, and on its own when the chat has just named it, or null), position (the order), " +
         "active and usage_count (chats started from it). Returns { example_prompts: the paginated list, options: " +
-        "{ categories, user_roles (each a key and its name in Makerble), components (id and name) } }. Only " +
+        "{ categories, user_roles (each a key and its name in Makerble), components (id and name), attachment_kinds, makers } }. Only " +
         "Makerble staff with System Access at Marketing or Admin level, using their own token, can use the " +
         "example prompt tools; anyone else, and an API key, gets 403. The same settings are in Site Overview › " +
         "AI Agents › Autopilot example prompts.",
@@ -10399,7 +10403,8 @@ export function buildTools(api) {
         "id to change one, leaving out any setting that stays the same; leave id out to create one, giving at " +
         "least name and prompt. Workflow: list the prompts first, check the options for valid user_roles and " +
         "component_ids, then save. user_roles: [] or component_ids: [] aims it at everyone again; leaving them " +
-        "out keeps them as they are. Set active to false to stop offering it without deleting it, or change " +
+        "out keeps them as they are. To offer a prompt when a file is attached, give attachment_kinds (and maker, if " +
+        "it asks for one); attachment_kinds: [] puts it back among the new chat prompts. Set active to false to stop offering it without deleting it, or change " +
         "position to reorder. Every change is kept as a version, attributed to you. Returns the prompt, or " +
         "{ errors } explaining what to fix. System Access at Marketing or Admin level only.",
       inputSchema: {
@@ -10412,6 +10417,8 @@ export function buildTools(api) {
           category: { type: "string", enum: ["find_out", "create", "improve", ""], description: "Find out, Create or Improve; an empty string for none" },
           user_roles: { type: "array", items: { type: "string" }, description: "Keys from options.user_roles; [] for everyone" },
           component_ids: { type: "array", items: { type: "number" }, description: "IDs from options.components; [] for any organisation" },
+          attachment_kinds: { type: "array", items: { type: "string", enum: ["spreadsheet", "document", "image"] }, description: "Offer it when this kind of file is attached, instead of in a new chat; [] for a new chat" },
+          maker: { type: "string", description: "For an attached file, the maker it asks for, from options.makers, e.g. ImportMaker; an empty string for none" },
           position: { type: "number" },
           active: { type: "boolean" },
         },
