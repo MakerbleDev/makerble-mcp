@@ -21,6 +21,7 @@ const TASK_FIELDS = {
   done: { type: "boolean", description: "true marks it done, false undoes that" },
   beneficiary_id: { type: ["number", "null"], description: "The Contact (Beneficiary) it is about" },
   charity_id: { type: "number", description: "The Organisation (Charity). Left out: the Contact's" },
+  source_story_id: { type: ["number", "null"], description: "The story (Survey Response or case note) the task was made from, which the user must be able to see. null removes it" },
   assignee_ids: { type: "array", items: { type: "number" }, description: "The ids of the people (Users) to do it" },
   assignee_setting: { type: "string", enum: TASK_ASSIGNEE_SETTINGS, description: "Instead of assignee_ids, to give it to a group: everyone in the Organisation, everyone on its Projects, or the Organisation and its network. only_me is the task's creator" },
   share_setting: { type: "string", enum: TASK_SHARE_SETTINGS, description: "Who else its details are shared with" },
@@ -8604,9 +8605,11 @@ export function buildTools(api) {
         "List tasks (to-dos and reminders) the signed-in user can see on their Tasks page: those they created, " +
         "were assigned or share as part of a group. With no filters it is that whole page, newest first, so for " +
         "'my tasks' leave assignee_id out and send done false. Every filter sent must match. Returns each task's " +
-        "id, name, description, deadline, done, creator, Contact (Beneficiary), organisation (Charity), assignees, " +
+        "id, name, description, deadline, done, url (a link that opens the task in Makerble, to give the user), " +
+        "source_story_id (the story it was made from, null if there is none or the user can't see it), creator, Contact (Beneficiary), organisation (Charity), assignees, " +
         "Projects, Cases, Surveys (Story Categories), Metrics (Indicators), Activity Trackers (Changes) and " +
-        "Outcomes, in the paginated envelope. Use it to find a task's id for makerble_update_task.",
+        "Outcomes, in the paginated envelope. The Tasks page marks a task as due this week when it is due today or in " +
+        "the next 7 days, so for 'this week' send those two dates. Use it to find a task's id for makerble_update_task.",
       inputSchema: {
         type: "object",
         properties: {
@@ -8640,7 +8643,7 @@ export function buildTools(api) {
         "own. Assigning it to a colleague puts it on their Tasks page and may notify them, so confirm with the user " +
         "first. Look ids up and never guess them: Contacts with makerble_list_contacts, colleagues with " +
         "makerble_list_users, Projects with makerble_list_projects. If several people match a name, ask which one. " +
-        "Returns the task.",
+        "Returns the task, with url, a link that opens it in Makerble.",
       inputSchema: { type: "object", properties: TASK_FIELDS, required: ["name"] },
       handler: (task) => post("/tasks", { task }),
     },
@@ -8650,7 +8653,7 @@ export function buildTools(api) {
         "Change a task, mark it done (done true) or undo that (done false). Find its id with makerble_list_tasks; if " +
         "several could be the one meant, ask which. Send only what changes. A list replaces the one the task has, so " +
         "include those to keep, and [] empties it. Confirm with the user before changing or completing a task that " +
-        "is assigned to someone else. Returns the task. 404 means the user can't see it.",
+        "is assigned to someone else. Returns the task, with url, a link that opens it. 404 means the user can't see it.",
       inputSchema: {
         type: "object",
         properties: { id: { type: "number", description: "The task's ID, from makerble_list_tasks" }, ...TASK_FIELDS },
