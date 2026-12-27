@@ -7632,7 +7632,7 @@ export function buildTools(api) {
         "attendance every week'; use makerble_create_event for a one-off event or to control the event's other " +
         "settings. It creates the series (named '<name> - session'), turns on events and Registers in the Project and " +
         "uses the organisation's Sessions Event Format, adding it to the Project if needed (only an Organisation Admin " +
-        "can add it). Without project_id it goes in the Project made with the organisation, usually called Our Work. " +
+        "can add it), or making it with an attendance survey if the organisation has none. Without project_id it goes in the Project made with the organisation, usually called Our Work. " +
         "Next steps: add participants (Contacts) with makerble_add_event_guests, then fill it in with " +
         "makerble_get_event_register and makerble_update_register_cell. A register can have up to 200 sessions. " +
         "Returns the first event of the series as makerble_get_event does; its id is the master_event_id. Problems " +
