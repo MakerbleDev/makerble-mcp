@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 496 Makerble MCP tool definitions.
+ * All 500 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -10,6 +10,28 @@ import {
   ErrorCode,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
+
+// What makerble_create_task and makerble_update_task can set (CP-8845).
+const TASK_ASSIGNEE_SETTINGS = ["only_me", "individual_list", "only_charity_colleagues", "only_project_colleagues", "charity_plus_network"];
+const TASK_SHARE_SETTINGS = ["everyone", "only_charity_colleagues", "only_project_colleagues", "only_me", "charity_plus_network"];
+const TASK_FIELDS = {
+  name: { type: "string", description: "What to do, e.g. 'Call Amara's school'" },
+  description: { type: "string", description: "More detail" },
+  deadline: { type: ["string", "null"], description: "YYYY-MM-DD, or YYYY-MM-DD HH:MM. null removes it" },
+  done: { type: "boolean", description: "true marks it done, false undoes that" },
+  beneficiary_id: { type: ["number", "null"], description: "The Contact (Beneficiary) it is about" },
+  charity_id: { type: "number", description: "The Organisation (Charity). Left out: the Contact's" },
+  source_story_id: { type: ["number", "null"], description: "The story (Survey Response or case note) the task was made from, which the user must be able to see. null removes it" },
+  assignee_ids: { type: "array", items: { type: "number" }, description: "The ids of the people (Users) to do it" },
+  assignee_setting: { type: "string", enum: TASK_ASSIGNEE_SETTINGS, description: "Instead of assignee_ids, to give it to a group: everyone in the Organisation, everyone on its Projects, or the Organisation and its network. only_me is the task's creator" },
+  share_setting: { type: "string", enum: TASK_SHARE_SETTINGS, description: "Who else its details are shared with" },
+  project_ids: { type: "array", items: { type: "number" }, description: "Projects (workspaces) it belongs to" },
+  case_ids: { type: "array", items: { type: "number" }, description: "Cases it belongs to" },
+  survey_ids: { type: "array", items: { type: "number" }, description: "Surveys (Story Categories) it relates to" },
+  indicator_ids: { type: "array", items: { type: "number" }, description: "Metrics (Indicators) it relates to" },
+  change_ids: { type: "array", items: { type: "number" }, description: "Activity Trackers (Changes) it relates to" },
+  outcome_ids: { type: "array", items: { type: "number" }, description: "Outcomes it relates to" },
+};
 
 // The settings that makerble_create_event_format and makerble_update_event_format share for an Event Format's
 // Activity Tracker and fields (CP-9596).
@@ -8683,6 +8705,70 @@ export function buildTools(api) {
       handler: ({ project_id, ...p }) => post(`/projects/${project_id}/portal_links/send`, p),
     },
 
+    // ── Tasks (CP-8845) ──────────────────────────────────────────────────────
+    {
+      name: "makerble_list_tasks",
+      description:
+        "List tasks (to-dos and reminders) the signed-in user can see on their Tasks page: those they created, " +
+        "were assigned or share as part of a group. With no filters it is that whole page, newest first, so for " +
+        "'my tasks' leave assignee_id out and send done false. Every filter sent must match. Returns each task's " +
+        "id, name, description, deadline, done, url (a link that opens the task in Makerble, to give the user), " +
+        "source_story_id (the story it was made from, null if there is none or the user can't see it), creator, Contact (Beneficiary), organisation (Charity), assignees, " +
+        "Projects, Cases, Surveys (Story Categories), Metrics (Indicators), Activity Trackers (Changes) and " +
+        "Outcomes, in the paginated envelope. The Tasks page marks a task as due this week when it is due today or in " +
+        "the next 7 days, so for 'this week' send those two dates. Use it to find a task's id for makerble_update_task.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          search: { type: "string", description: "Words in the name or description" },
+          done: { type: "boolean", description: "true for done tasks, false for those still to do" },
+          deadline_from: { type: "string", description: "Due on or after this date (YYYY-MM-DD)" },
+          deadline_to: { type: "string", description: "Due on or before this date (YYYY-MM-DD), that whole day included" },
+          assignee_id: { type: "number", description: "Tasks assigned to this colleague (User) by name. A task assigned to a group names nobody" },
+          assignee_setting: { type: "string", enum: TASK_ASSIGNEE_SETTINGS, description: "Who the task is for" },
+          share_setting: { type: "string", enum: TASK_SHARE_SETTINGS, description: "Who else its details are shared with" },
+          created_by: { type: "number", description: "Tasks this User created" },
+          charity_id: { type: "number", description: "The Organisation (Charity)" },
+          beneficiary_id: { type: "number", description: "Tasks about this Contact (Beneficiary)" },
+          project_id: { type: "number", description: "Tasks in this Project (workspace)" },
+          case_id: { type: "number" },
+          survey_id: { type: "number", description: "Tasks about this Survey (Story Category)" },
+          indicator_id: { type: "number", description: "Tasks about this Metric (Indicator)" },
+          change_id: { type: "number", description: "Tasks about this Activity Tracker (Change)" },
+          outcome_id: { type: "number" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Default 10, max 200" },
+          last_synced_datetime: { type: "string", description: "Only tasks changed since then" },
+        },
+      },
+      handler: (params) => get("/tasks", params),
+    },
+    {
+      name: "makerble_create_task",
+      description:
+        "Create a task (a to-do or reminder). Only name is required. Without assignee_ids it is the signed-in user's " +
+        "own. Assigning it to a colleague puts it on their Tasks page and may notify them, so confirm with the user " +
+        "first. Look ids up and never guess them: Contacts with makerble_list_contacts, colleagues with " +
+        "makerble_list_users, Projects with makerble_list_projects. If several people match a name, ask which one. " +
+        "Returns the task, with url, a link that opens it in Makerble.",
+      inputSchema: { type: "object", properties: TASK_FIELDS, required: ["name"] },
+      handler: (task) => post("/tasks", { task }),
+    },
+    {
+      name: "makerble_update_task",
+      description:
+        "Change a task, mark it done (done true) or undo that (done false). Find its id with makerble_list_tasks; if " +
+        "several could be the one meant, ask which. Send only what changes. A list replaces the one the task has, so " +
+        "include those to keep, and [] empties it. Confirm with the user before changing or completing a task that " +
+        "is assigned to someone else. Returns the task, with url, a link that opens it. 404 means the user can't see it.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The task's ID, from makerble_list_tasks" }, ...TASK_FIELDS },
+        required: ["id"],
+      },
+      handler: ({ id, ...task }) => patch(`/tasks/${id}`, { task }),
+    },
+
     // ── Calendar Feeds ────────────────────────────────────────────────────────
     {
       name: "makerble_list_calendar_feeds",
@@ -12829,7 +12915,8 @@ export function buildTools(api) {
         "Report fills from its own data (its timeframe, projects and albums, and Exclusive Focus) instead of " +
         "someone typing them in. (2) What to show: the preset. Metrics: key_figures (Totals), target_vs_actual " +
         "(Against target) or distance_travelled (Change over time). Contacts: contact_breakdown (Breakdown by a " +
-        "field). Events: sessions_and_attendance (Sessions, hours and attendance). (3) How should it be " +
+        "field). Events: sessions_and_attendance (Sessions, hours and attendance). A Custom Table: custom_table (one " +
+        "row per Contact in the Report, with custom_table: its id from makerble_list_custom_tables). (3) How should it be " +
         "displayed? One display the preset allows. makerble_list_report_data_presets gives each preset's " +
         "settings, displays and answer shapes. The source itself isn't stored: it follows from the preset. Set " +
         "output_settings.makerble_data: {preset, display, and the preset's settings}, e.g. {preset: " +
@@ -12904,7 +12991,7 @@ export function buildTools(api) {
                       type: "object",
                       description: "What to show from the organisation's own data and how to display it, for makerble_data. See makerble_list_report_data_presets for each preset's settings.",
                       properties: {
-                        preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"] },
+                        preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance", "custom_table"] },
                         display: { type: "string", enum: ["table", "bar_chart", "pie_chart", "line_chart", "figures"], description: "One the preset allows; default its first" },
                         metrics: {
                           type: "array",
@@ -12920,6 +13007,8 @@ export function buildTools(api) {
                         second_breakdown_by: { type: "string", description: "Contact breakdown: optional second field to split by" },
                         tracker_id: { type: "number", description: "Distance travelled: a Choice metric (Indicator) with a success direction" },
                         group_by: { type: "string", enum: ["total", "month"], description: "Sessions and attendance: default total" },
+                        custom_table: { type: "number", description: "Custom table: the ID of a Custom Table of this Organisation that you can see. If only its creator can see it, other people may not be able to refresh the Report" },
+                        show_contact_names: { type: "boolean", description: "Custom table: whether Reports show the Contacts' names. Default true; each Report can change its own" },
                       },
                     },
                   },
@@ -13182,7 +13271,8 @@ export function buildTools(api) {
       name: "makerble_get_report_answer",
       description:
         "Read a Report's answer to one question (a Report Content), with the same fields as " +
-        "makerble_list_report_answers.",
+        "makerble_list_report_answers. For a Custom Table, data_block has its columns and total_contacts; read the " +
+        "rows with makerble_list_report_table_rows.",
       inputSchema: {
         type: "object",
         properties: {
@@ -13203,7 +13293,8 @@ export function buildTools(api) {
         "columns. table_rows replaces the whole table. Cells beyond the columns are dropped, empty rows are " +
         "dropped, a cell in a Number column must be a number, and with fixed rows the first cell of each row is " +
         "the template's label whatever you send. Follow a narrative's writing_style, and its example_answer for style only, never its facts. Keep a narrative within its word_limit: words_over_limit in " +
-        "the reply says how far over it is. Workflow: makerble_get_report_template (or " +
+        "the reply says how far over it is. show_contact_names shows or hides the Contacts' names in the Custom Table " +
+        "this Report shows, straight away and for this Report only, on screen, in exports and in the API. Workflow: makerble_get_report_template (or " +
         "makerble_list_report_answers) to see each question's columns and limits, then this tool per question. " +
         "Requires a Report Editor, a Report Reporter or an Organisation Admin.",
       inputSchema: {
@@ -13213,6 +13304,7 @@ export function buildTools(api) {
           question_id: { type: "number", description: "The Report Template question's ID" },
           narrative_content: { type: "string" },
           number_content: { type: "number" },
+          show_contact_names: { type: "boolean", description: "Only for a question that shows a Custom Table" },
           table_rows: { type: "array", items: { type: "array", items: { type: ["string", "number", "null"] } } },
         },
         required: ["report_id", "question_id"],
@@ -13227,7 +13319,8 @@ export function buildTools(api) {
         "List what a Report Template question (makerble_data) can show from the organisation's own data, by source. " +
         "Metrics: Key figures (Totals on the form), Target vs actual (Against target) and Distance travelled " +
         "(Change over time: improved, same, worse on a Choice metric). Contacts: Contact breakdown (Breakdown by " +
-        "a field: age band or a Dropdown). Events: Sessions and attendance. Each preset has its settings, the displays it allows, an " +
+        "a field: age band or a Dropdown). Events: Sessions and attendance. Custom Table: one row per Contact, with no answer shapes " +
+        "because it lists people rather than giving a figure. Each preset has its settings, the displays it allows, an " +
         "'answers questions like' description, and answer_shapes from the shared list (count, sum, average, " +
         "ratio, share_meeting_threshold, change_over_time, breakdown, quote). Use the answer shapes to match a " +
         "funder's requirement to a preset, then the description to choose between presets that match, before " +
@@ -13292,7 +13385,7 @@ export function buildTools(api) {
         "change. sources replaces the list ReportMaker writes from; [] lets ReportMaker choose again, unless the " +
         "template's question needs at least one. For a question that shows figures (makerble_data), send metrics " +
         "(Totals, Against target), breakdown_by and second_breakdown_by (Breakdown by a field) or tracker_id " +
-        "(Change over time). Changing those fills the figures again in the background: read the answer with " +
+        "(Change over time), or custom_table for a Custom Table. Changing those fills the figures again in the background: read the answer with " +
         "makerble_get_report_answer until data_status is filled. An existing Narrative is kept and marked " +
         "commentary_outdated, so offer to rewrite it. Use it when a template copied from another organisation names " +
         "sources this one doesn't have. Find sources with makerble_search_report_sources. Returns the answer; a " +
@@ -13312,10 +13405,36 @@ export function buildTools(api) {
           breakdown_by: { type: "string", description: "'age_band' or a Bio form Dropdown field's ID" },
           second_breakdown_by: { type: "string", description: "A second field to split by; an empty string removes it" },
           tracker_id: { type: "number", description: "A Choice metric (Indicator) with a success direction" },
+          custom_table: { type: "number", description: "The ID of another Custom Table, from makerble_list_custom_tables" },
         },
         required: ["report_id", "question_id"],
       },
       handler: ({ report_id, question_id, ...body }) => patch(`/reports/${report_id}/contents/${question_id}/sources`, body),
+    },
+
+    // ── The rows of a Custom Table shown in a Report (CP-9643) ────────────────
+    {
+      name: "makerble_list_report_table_rows",
+      description:
+        "Read the rows of the Custom Table that a Report shows (one row per Contact, or beneficiary), a page at a time, " +
+        "as they were when the Report's data was taken. Use it for a question whose data_block has preset " +
+        "custom_table; for a Custom Table's current values use makerble_get_custom_table instead. Returns {page, page_size, " +
+        "page_count, total_count, headers, data}: each row has contact_id and values, in the order of headers. " +
+        "total_count is every Contact in the table, so read all the pages before stating a total or an average. " +
+        "Columns showing Contacts' names are left out when the Report hides them. Empty until the data has been " +
+        "taken (makerble_refresh_report_data). The rows are personal data: only repeat what the user needs. " +
+        "Requires someone who can read the Report.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The Report Template question that shows the Custom Table" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Rows per page (default 10, max 200)" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...params }) => get(`/reports/${report_id}/contents/${question_id}/rows`, params),
     },
 
     // ── Explore Dropdowns (CP-8870) ───────────────────────────────────────────
