@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 486 Makerble MCP tool definitions.
+ * All 487 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -7665,6 +7665,39 @@ export function buildTools(api) {
         required: ["id"],
       },
       handler: ({ id, ...p }) => get(`/events/${id}/guests`, p),
+    },
+
+    {
+      name: "makerble_create_register",
+      description:
+        "Start a Register: the page for taking attendance across a recurring series of sessions, with a row for each " +
+        "participant and a column for each session. Use it when someone wants to 'set up a register' or 'take " +
+        "attendance every week'; use makerble_create_event for a one-off event or to control the event's other " +
+        "settings. It creates the series (named '<name> - session'), turns on events and Registers in the Project and " +
+        "uses the organisation's Sessions Event Format, adding it to the Project if needed (only an Organisation Admin " +
+        "can add it), or making it with an attendance survey if the organisation has none. Without project_id it goes in the Project made with the organisation, usually called Our Work. " +
+        "Next steps: add participants (Contacts) with makerble_add_event_guests, then fill it in with " +
+        "makerble_get_event_register and makerble_update_register_cell. A register can have up to 200 sessions. " +
+        "Returns the first event of the series as makerble_get_event does; its id is the master_event_id. Problems " +
+        "come back as a 422 { errors: [...] }; a 403 means the user can't start a register there.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "What the register is for, e.g. Youth club" },
+          start_datetime: { type: "string", description: "When the first session starts. ISO 8601, e.g. 2030-01-08T18:00. Without an offset it is a local time in timezone" },
+          end_datetime: { type: "string", description: "When the first session ends. ISO 8601, after start_datetime" },
+          timezone: { type: "string", description: "IANA time zone name, e.g. Europe/London. Defaults to the user's" },
+          recurring_schedule: {
+            type: "object",
+            description: "{ frequency: 'daily'|'weekly'|'monthly'|'yearly', interval (default 1), days_of_week: ['tuesday', ...] for weekly, days_of_month: [1, 15, -1 for last] for monthly }",
+          },
+          recurring_end_date: { type: "string", description: "YYYY-MM-DD, the last day of the series" },
+          project_id: { type: "number", description: "The Project to keep it in, one the user edits (makerble_list_projects). Leave out for the Project made with the organisation" },
+          charity_id: { type: "number", description: "Without project_id: which organisation, for someone who administers several. Defaults to the newest" },
+        },
+        required: ["name", "start_datetime", "end_datetime", "recurring_schedule", "recurring_end_date"],
+      },
+      handler: (p) => post("/registers", p),
     },
 
     {
