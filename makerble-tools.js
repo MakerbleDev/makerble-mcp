@@ -1371,7 +1371,11 @@ export function buildTools(api) {
         "(2) makerble_list_custom_table_columns for the organisation; (3) pick the columns the user asked for, in the " +
         "order they want, copying each column object unchanged (you may change display_name); (4) call this tool; " +
         "(5) optionally makerble_get_custom_table to show the first rows. A column the organisation doesn't offer, or " +
-        "one hidden from the user, is refused with an error naming it.",
+        "one hidden from the user, is refused with an error naming it.\n" +
+        "For a report: when a funder asks for details of each person ('list each participant's age and sessions " +
+        "attended') and no table fits, tell the user the columns and who will see it, create it once they agree, then " +
+        "use its id as custom_table in makerble_save_report_template. Share it (owner Charity) so that colleagues can " +
+        "refresh the report. If a detail isn't in the column list, say it isn't recorded; don't put another in its place.",
       inputSchema: {
         type: "object",
         properties: {
@@ -12956,7 +12960,10 @@ export function buildTools(api) {
         "(Against target) or distance_travelled (Change over time). Contacts: contact_breakdown (Breakdown by a " +
         "field). Events: sessions_and_attendance (Sessions, hours and attendance). Surveys: survey_answers (Answer " +
         "totals: how many people gave each answer). A Custom Table: custom_table (one " +
-        "row per Contact in the Report, with custom_table: its id from makerble_list_custom_tables). (3) How should it be " +
+        "row per Contact in the Report, with custom_table: its id from makerble_list_custom_tables). Use custom_table only " +
+        "when the question asks for details of each person, never for a total or a breakdown. If no table fits, agree " +
+        "the columns with the user and make one with makerble_create_custom_table first. Contacts' names show unless " +
+        "show_contact_names is false: if the funder wants anonymous data, suggest that and let the user decide. (3) How should it be " +
         "displayed? One display the preset allows. makerble_list_report_data_presets gives each preset's " +
         "settings, displays and answer shapes. The source itself isn't stored: it follows from the preset. Set " +
         "output_settings.makerble_data: {preset, display, and the preset's settings}, e.g. {preset: " +
@@ -13212,7 +13219,8 @@ export function buildTools(api) {
         "a requirement, when given, replaces its links: [{type, id}] with type Change, Indicator, CohortTracker, " +
         "WorkflowTracker, FormulaTracker or FilteredMetric, all the organisation's. answer_shape is one of count, " +
         "sum, average, ratio (e.g. % of target), share_meeting_threshold (share of Contacts meeting a " +
-        "condition), change_over_time, breakdown or quote. Returns the saved set; a problem comes back as " +
+        "condition), change_over_time, breakdown, quote or row_per_contact (a list with a row for each Contact, which " +
+        "only a Custom Table answers: answer_preset custom_table). Returns the saved set; a problem comes back as " +
         "errors, e.g. \"KPI 2: Answer shape is not included in the list\". Creating requires someone who can see " +
         "Report Templates in the Organisation; changing or deleting requires its creator or an Organisation Admin.",
       inputSchema: {
@@ -13236,9 +13244,9 @@ export function buildTools(api) {
                 id: { type: "number", description: "An existing requirement's ID, to keep and change it" },
                 reference: { type: "string", description: "The funder's reference, e.g. 'KPI 3'" },
                 wording: { type: "string", description: "The funder's own words" },
-                answer_shape: { type: "string", enum: ["count", "sum", "average", "ratio", "share_meeting_threshold", "change_over_time", "breakdown", "quote"] },
+                answer_shape: { type: "string", enum: ["count", "sum", "average", "ratio", "share_meeting_threshold", "change_over_time", "breakdown", "quote", "row_per_contact"] },
                 answer_format: { type: "string", enum: ["narrative", "number", "table", "makerble_data"] },
-                answer_preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance"], description: "What to show from the organisation's own data, for makerble_data" },
+                answer_preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance", "survey_answers", "custom_table"], description: "What to show from the organisation's own data, for makerble_data" },
                 recommended_source: {
                   type: "object",
                   description:
@@ -13498,10 +13506,10 @@ export function buildTools(api) {
         "List what a Report Template question (makerble_data) can show from the organisation's own data, by source. " +
         "Metrics: Key figures (Totals on the form), Target vs actual (Against target) and Distance travelled " +
         "(Change over time: improved, same, worse on a Choice metric). Contacts: Contact breakdown (Breakdown by " +
-        "a field: age band or a Dropdown). Events: Sessions and attendance. Surveys: Survey answers (Answer totals). Custom Table: one row per Contact, with no answer shapes " +
-        "because it lists people rather than giving a figure. Each preset has its settings, the displays it allows, an " +
+        "a field: age band or a Dropdown). Events: Sessions and attendance. Surveys: Survey answers (Answer totals). Custom Table: one row per Contact, for the " +
+        "answer shape row_per_contact only, never for a total, share or breakdown. Each preset has its settings, the displays it allows, an " +
         "'answers questions like' description, and answer_shapes from the shared list (count, sum, average, " +
-        "ratio, share_meeting_threshold, change_over_time, breakdown, quote). Use the answer shapes to match a " +
+        "ratio, share_meeting_threshold, change_over_time, breakdown, quote, row_per_contact). Use the answer shapes to match a " +
         "funder's requirement to a preset, then the description to choose between presets that match, before " +
         "makerble_save_report_template. Returns the list envelope plus answer_shapes, the full shape list.",
       inputSchema: { type: "object", properties: {} },
