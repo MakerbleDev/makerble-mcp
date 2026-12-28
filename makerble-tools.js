@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 506 Makerble MCP tool definitions.
+ * All 508 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -31,6 +31,36 @@ const TASK_FIELDS = {
   indicator_ids: { type: "array", items: { type: "number" }, description: "Metrics (Indicators) it relates to" },
   change_ids: { type: "array", items: { type: "number" }, description: "Activity Trackers (Changes) it relates to" },
   outcome_ids: { type: "array", items: { type: "number" }, description: "Outcomes it relates to" },
+};
+
+// What a report question shows from the organisation's own data, and that preset's settings (CP-9391, CP-9392).
+const REPORT_DATA_PRESET = {
+  preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance", "survey_answers", "custom_table"] },
+};
+const REPORT_DATA_SETTINGS = {
+  display: { type: "string", enum: ["table", "bar_chart", "pie_chart", "line_chart", "figures"], description: "One the preset allows; default its first" },
+  metrics: {
+    type: "array",
+    description: "Target vs actual (1 to 20) and Key figures (1 to 6): metrics as 'Type:id' or {type, id}",
+    items: { anyOf: [{ type: "string" }, { type: "object", properties: { type: { type: "string" }, id: { type: "number" } } }] },
+  },
+  thresholds: {
+    type: "object",
+    description: "Target vs actual: % of target for On track (default 100) and Close (default 75)",
+    properties: { on_track: { type: "number" }, close: { type: "number" } },
+  },
+  breakdown_by: { type: "string", description: "Contact breakdown: 'age_band' or a Bio form Dropdown field's ID" },
+  second_breakdown_by: { type: "string", description: "Contact breakdown: optional second field to split by" },
+  tracker_id: { type: "number", description: "Distance travelled: a Choice metric (Indicator) with a success direction" },
+  group_by: { type: "string", enum: ["total", "month", "project", "event_format"], description: "Sessions and attendance: default total. By project or by Event Format can only be a table" },
+  event_format_ids: { type: "array", items: { type: "number" }, description: "Sessions and attendance: count only events of these Event Formats (Event Categories), from makerble_list_event_formats" },
+  survey: { type: "number", description: "Survey answers: the Survey (Story Category) whose answers are counted, from makerble_list_surveys" },
+  questions: { type: "array", items: { type: "string" }, description: "Survey answers: the questions to show, e.g. ['Indicator:34', 'Change:12']. Leave out for every question. A bar chart needs exactly one. Written answers can't be counted" },
+  responses_counted: { type: "string", enum: ["all", "earliest", "latest"], description: "Survey answers: every response (the default), or only each Contact's first or latest" },
+  label_ids: { type: "array", items: { type: "number" }, description: "Survey answers: count only responses with any of these Labels" },
+  group_ids: { type: "array", items: { type: "number" }, description: "Survey answers: count only Contacts in any of these Groups" },
+  custom_table: { type: "number", description: "Custom table: the ID of a Custom Table of this Organisation that you can see. If only its creator can see it, other people may not be able to refresh the Report" },
+  show_contact_names: { type: "boolean", description: "Custom table: whether Reports show the Contacts' names. Default true; each Report can change its own" },
 };
 
 // The settings that makerble_create_event_format and makerble_update_event_format share for an Event Format's
@@ -12918,7 +12948,8 @@ export function buildTools(api) {
         "Report fills from its own data (its timeframe, projects and albums, and Exclusive Focus) instead of " +
         "someone typing them in. (2) What to show: the preset. Metrics: key_figures (Totals), target_vs_actual " +
         "(Against target) or distance_travelled (Change over time). Contacts: contact_breakdown (Breakdown by a " +
-        "field). Events: sessions_and_attendance (Sessions, hours and attendance). A Custom Table: custom_table (one " +
+        "field). Events: sessions_and_attendance (Sessions, hours and attendance). Surveys: survey_answers (Answer " +
+        "totals: how many people gave each answer). A Custom Table: custom_table (one " +
         "row per Contact in the Report, with custom_table: its id from makerble_list_custom_tables). (3) How should it be " +
         "displayed? One display the preset allows. makerble_list_report_data_presets gives each preset's " +
         "settings, displays and answer shapes. The source itself isn't stored: it follows from the preset. Set " +
@@ -12994,24 +13025,8 @@ export function buildTools(api) {
                       type: "object",
                       description: "What to show from the organisation's own data and how to display it, for makerble_data. See makerble_list_report_data_presets for each preset's settings.",
                       properties: {
-                        preset: { type: "string", enum: ["target_vs_actual", "key_figures", "contact_breakdown", "distance_travelled", "sessions_and_attendance", "custom_table"] },
-                        display: { type: "string", enum: ["table", "bar_chart", "pie_chart", "line_chart", "figures"], description: "One the preset allows; default its first" },
-                        metrics: {
-                          type: "array",
-                          description: "Target vs actual (1 to 20) and Key figures (1 to 6): metrics as 'Type:id' or {type, id}",
-                          items: { anyOf: [{ type: "string" }, { type: "object", properties: { type: { type: "string" }, id: { type: "number" } } }] },
-                        },
-                        thresholds: {
-                          type: "object",
-                          description: "Target vs actual: % of target for On track (default 100) and Close (default 75)",
-                          properties: { on_track: { type: "number" }, close: { type: "number" } },
-                        },
-                        breakdown_by: { type: "string", description: "Contact breakdown: 'age_band' or a Bio form Dropdown field's ID" },
-                        second_breakdown_by: { type: "string", description: "Contact breakdown: optional second field to split by" },
-                        tracker_id: { type: "number", description: "Distance travelled: a Choice metric (Indicator) with a success direction" },
-                        group_by: { type: "string", enum: ["total", "month"], description: "Sessions and attendance: default total" },
-                        custom_table: { type: "number", description: "Custom table: the ID of a Custom Table of this Organisation that you can see. If only its creator can see it, other people may not be able to refresh the Report" },
-                        show_contact_names: { type: "boolean", description: "Custom table: whether Reports show the Contacts' names. Default true; each Report can change its own" },
+                        ...REPORT_DATA_PRESET,
+                        ...REPORT_DATA_SETTINGS,
                       },
                     },
                   },
@@ -13477,7 +13492,7 @@ export function buildTools(api) {
         "List what a Report Template question (makerble_data) can show from the organisation's own data, by source. " +
         "Metrics: Key figures (Totals on the form), Target vs actual (Against target) and Distance travelled " +
         "(Change over time: improved, same, worse on a Choice metric). Contacts: Contact breakdown (Breakdown by " +
-        "a field: age band or a Dropdown). Events: Sessions and attendance. Custom Table: one row per Contact, with no answer shapes " +
+        "a field: age band or a Dropdown). Events: Sessions and attendance. Surveys: Survey answers (Answer totals). Custom Table: one row per Contact, with no answer shapes " +
         "because it lists people rather than giving a figure. Each preset has its settings, the displays it allows, an " +
         "'answers questions like' description, and answer_shapes from the shared list (count, sum, average, " +
         "ratio, share_meeting_threshold, change_over_time, breakdown, quote). Use the answer shapes to match a " +
@@ -13508,6 +13523,60 @@ export function buildTools(api) {
         required: ["report_id", "question_id"],
       },
       handler: ({ report_id, question_id, ...body }) => post(`/reports/${report_id}/contents/${question_id}/refresh_data`, body),
+    },
+
+    // ── Add to report (CP-9392) ───────────────────────────────────────────────
+    {
+      name: "makerble_add_data_to_report",
+      description:
+        "Add figures from the organisation's own data to a Report Template or to one Report, as the Add to report " +
+        "button on the Results Canvas, a Survey's itemised totals and the Event Attendance page does. Give " +
+        "report_template_id to add one question to the end of a template: every Report made from it then shows the " +
+        "figures. Or give report_id to add them to one Report only, as a new section after the questions of its " +
+        "template (which stays as it is), or, with question_id, in a question of the same preset that has no figures " +
+        "yet (see makerble_list_report_answers). Say what to show with preset and settings " +
+        "(makerble_list_report_data_presets lists them), e.g. preset 'target_vs_actual', settings {metrics: " +
+        "['Change:12']}. No figures are copied: each Report works its own out for its own timeframe and projects, so " +
+        "tell the user they may differ from figures they have just seen elsewhere. For a Report they are worked out " +
+        "in the background: read them with makerble_get_report_answer, using the question_id returned, until " +
+        "data_status is filled. Requires someone who can edit the template (not one approved for the ImpactStore), or " +
+        "a Reporter or Editor of the Report, or an Organisation Admin. Use makerble_save_report_template instead to " +
+        "write or reorder a template's questions.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_template_id: { type: "number", description: "The Report Template to add a question to. Give this or report_id" },
+          report_id: { type: "number", description: "The Report to add a section to. Give this or report_template_id" },
+          question_id: { type: "number", description: "With report_id: a question of the Report, with the same preset, that has no figures yet. title is then ignored" },
+          title: { type: "string", description: "The title of the new question or section, e.g. 'Progress against targets'. Required unless question_id is given" },
+          ...REPORT_DATA_PRESET,
+          settings: { type: "object", description: "The preset's settings. Every source must be the organisation's own", properties: REPORT_DATA_SETTINGS },
+        },
+        required: ["preset"],
+      },
+      handler: ({ report_template_id, report_id, question_id, ...body }) => {
+        if (Boolean(report_template_id) === Boolean(report_id)) throw new McpError(ErrorCode.InvalidParams, "Give either report_template_id or report_id");
+        if (report_template_id) return post(`/report_templates/${report_template_id}/questions`, body);
+        return post(`/reports/${report_id}/sections`, { ...body, question_id });
+      },
+    },
+
+    {
+      name: "makerble_remove_report_section",
+      description:
+        "Remove a section from one Report (Remove section on Write the Content), with its figures and anything written " +
+        "in it. Only sections added to that Report alone can be removed: makerble_list_report_answers marks them " +
+        "section: true. A question of its Report Template returns 404. This can't be undone, so check with the user " +
+        "first. Requires a Reporter or Editor of the Report, or an Organisation Admin.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number" },
+          question_id: { type: "number", description: "The section's question_id" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id }) => del(`/reports/${report_id}/sections/${question_id}`),
     },
 
     // ── What a Report answer is written from (CP-9642) ───────────────────────
