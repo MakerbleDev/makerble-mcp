@@ -9072,7 +9072,8 @@ export function buildTools(api) {
         "popup. Send null to clear it. The response's button_click_count says how many people clicked through.\n\n" +
         "Clicking the visual (Makerble's own only): set visual_deep_link to the feature's create link from " +
         "makerble_list_deep_links by default (e.g. create_event_catalogue), so clicking the animation, video or image " +
-        "opens the feature. Left empty, the visual follows button_deep_link, then the launch's deep_link.\n\n" +
+        "opens the feature. Left empty, the visual follows button_deep_link, then the visual_deep_link of the Intro whose " +
+        "animation it plays (intro_key), then the launch's deep_link.\n\n" +
         "Feature tour (Makerble's own only): feature_tour_id links a feature tour (from makerble_list_feature_tours). " +
         "While that tour is live, the popup's button says \"Take the tour\" instead of button_label and starts the " +
         "tour on its first page. Send null to clear it.\n\n" +
