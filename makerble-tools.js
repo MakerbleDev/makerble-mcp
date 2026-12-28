@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 497 Makerble MCP tool definitions.
+ * All 500 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -14376,6 +14376,70 @@ export function buildTools(api) {
       },
       handler: ({ organisation_id, item_key, not_relevant }) =>
         patch(`/organisations/${organisation_id}/setup_guide/items/${encodeURIComponent(item_key)}`, { not_relevant }),
+    },
+
+    // ── Task suggestions (CP-9761) ────────────────────────────────────────────
+    {
+      name: "makerble_task_suggestion_settings",
+      description:
+        "See or change whether AI Autopilot suggests tasks from the stories an Organisation's (Charity's) people save in the " +
+        "Makerble web app, and which Surveys (Story Categories) it reads. It is 'Suggest tasks from stories' in Organisation " +
+        "Preferences, off until turned on. Send only organisation_id to read it. To change it, send enabled, survey_ids or " +
+        "both; what you leave out stays as it is, and survey_ids replaces the whole list. While it is on, the text of stories " +
+        "from those Surveys is sent to Makerble's AI provider, so confirm with the user before turning it on. On with no " +
+        "Surveys chosen reads nothing. Find Survey ids with makerble_list_surveys. Returns organisation_id, enabled and " +
+        "surveys (id and name). Organisation Admins (Charity Editors) only: other colleagues get a 403 error.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          organisation_id: { type: "number", description: "The Organisation (Charity) ID" },
+          enabled: { type: "boolean", description: "Turn task suggestions on or off" },
+          survey_ids: { type: "array", items: { type: "number" }, description: "The Surveys to read, replacing the current ones ([] for none)" },
+        },
+        required: ["organisation_id"],
+      },
+      handler: ({ organisation_id, ...changes }) => {
+        const path = `/organisations/${organisation_id}/task_suggestion_settings`;
+        return Object.keys(changes).length ? patch(path, changes) : get(path);
+      },
+    },
+    {
+      name: "makerble_list_task_suggestions",
+      description:
+        "List the tasks AI Autopilot found in a Story the signed-in user saved in the Makerble web app: things the Story says " +
+        "someone will do, such as \"I'll send her the housing form by Friday\". Up to three, and usually none. They are only " +
+        "suggestions: no task exists until one is added with makerble_answer_task_suggestion. Returns story_id, status " +
+        "(pending while the Story is being read, completed, or failed) and data: each suggestion's id, name, deadline, contact, " +
+        "source_sentence (the sentence it came from), outcome (added, dismissed or null), edited and task_id. Only the " +
+        "Story's author can see them. A not-found error also means the Story was never read: it was created over the API, " +
+        "imported, or its Survey isn't one the Organisation chose.",
+      inputSchema: {
+        type: "object",
+        properties: { story_id: { type: "number", description: "The Story ID" } },
+        required: ["story_id"],
+      },
+      handler: ({ story_id }) => get(`/stories/${story_id}/task_suggestions`),
+    },
+    {
+      name: "makerble_answer_task_suggestion",
+      description:
+        "Add or dismiss one task from makerble_list_task_suggestions, once the user has said which. 'add' creates the task, " +
+        "linked to its Contact and Story and assigned to the user; send name, deadline or assignee_id to change it first. " +
+        "'dismiss' turns it down and creates nothing. Returns the suggestion, with task_id once added. Only the Story's " +
+        "author can do this.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          suggestion_id: { type: "number", description: "The suggestion's id, from makerble_list_task_suggestions" },
+          answer: { type: "string", enum: ["add", "dismiss"] },
+          name: { type: "string", description: "With add: a different name for the task" },
+          deadline: { type: "string", description: "With add: a different deadline, YYYY-MM-DD, or an empty string for none" },
+          assignee_id: { type: "number", description: "With add: the colleague (User) to give it to. Only one the user named; never guess" },
+        },
+        required: ["suggestion_id", "answer"],
+      },
+      handler: ({ suggestion_id, answer, ...changes }) =>
+        post(`/task_suggestions/${suggestion_id}/${answer === "add" ? "add" : "dismiss"}`, answer === "add" ? changes : {}),
     },
 
     // ── AI Autopilot access (CP-9578) ─────────────────────────────────────────
