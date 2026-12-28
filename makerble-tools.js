@@ -10314,8 +10314,8 @@ export function buildTools(api) {
         "LLM tools, API v2 endpoints and MCP tools that work with it. has and missing say which completeness " +
         "checks it passes: intro, tour, user_guide, deep_links, appcards, api and mcp. coverage says, for each surface " +
         "(llm_tools, api_endpoints, mcp_tools), which of view, create, edit and delete are available, are gaps or are " +
-        "not_needed, so use it to find what still needs building; a gap can also mean that a tool exists but nobody has " +
-        "linked it yet. Use search to find a capability by " +
+        "not_needed, so use it to find what still needs building; a gap in mcp_tools can also mean that a tool exists but " +
+        "nobody has linked it yet. Use search to find a capability by " +
         "name, and missing to find the ones that lack something (e.g. missing: user_guide). Use this when " +
         "preparing launch material or a user guide, to find a feature's links and articles in one place. " +
         "Makerble staff (System Access) only; anyone else gets 403.",
@@ -10389,7 +10389,7 @@ export function buildTools(api) {
         "everything about it. Makerble staff (System Access) only.\n\n" +
         "Without id it creates one: name is needed and must be unique, ignoring case. With id it changes only the " +
         "fields sent. A list of ids or names (menu_app_ids, feature_ids, feature_tour_ids, feature_launch_ids, " +
-        "llm_tools, api_endpoints, mcp_tools, coverage_not_needed) replaces the whole list; send [] to clear it. pages, " +
+        "mcp_tools, coverage_not_needed) replaces the whole list; send [] to clear it. pages, " +
         "user_guide_articles and deep_links work row by row: a row without id is added, a row with id is changed, " +
         "and { id, _destroy: true } removes it; rows not sent are kept.\n\n" +
         "Rules: main_menu_app_id must be one of its menu_app_ids (needed only when it has several). intro_key is an " +
@@ -10397,10 +10397,8 @@ export function buildTools(api) {
         "create (a page, a popup or an option within another flow: say which in note), manage (the index page) or " +
         "view. A User Guide article's url is https and its category is create, edit, manage, view, add_to, " +
         "close_reopen or delete. A deep link's name comes from makerble_list_deep_links, at most once each, with " +
-        "category create, manage or view. llm_tools are class names of Makerble's own agent tools (e.g. " +
-        "GetBeneficiaryDetails), api_endpoints are API v2 routes written \"VERB /api/v2/path\" (e.g. \"GET " +
-        "/api/v2/beneficiaries\"), and mcp_tools are names like makerble_create_event; unknown ones are refused " +
-        "with an error naming them. Icons are SVG, PNG or WebP up to 500 KB, sent as { filename, data } with the " +
+        "category create, manage or view. mcp_tools are names like makerble_create_event. Its LLM tools and API " +
+        "endpoints are linked in Makerble's code, so they can't be set here. Icons are SVG, PNG or WebP up to 500 KB, sent as { filename, data } with the " +
         "data in base64.\n\n" +
         "Visual assets: appcards_image (PNG, JPG, WebP or SVG up to 5 MB) and appcards_gif (a GIF up to 15 MB) are " +
         "sent the same way; the four appcards_*_url fields and each video's vimeo_url are Vimeo links " +
@@ -10490,8 +10488,6 @@ export function buildTools(api) {
               },
             },
           },
-          llm_tools: { type: "array", items: { type: "string" } },
-          api_endpoints: { type: "array", items: { type: "string" } },
           mcp_tools: { type: "array", items: { type: "string" } },
           coverage_not_needed: {
             type: "array",
