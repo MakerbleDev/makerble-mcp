@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 500 Makerble MCP tool definitions.
+ * All 506 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -13239,6 +13239,161 @@ export function buildTools(api) {
       },
     },
 
+    // ── Reports: list, read, create and have ReportMaker write them (CP-8558) ───
+    {
+      name: "makerble_list_reports",
+      description:
+        "List Reports: the reports an Organisation writes for a funder, trustees or a commissioner, as Manage Reports " +
+        "shows them. A Report is made from a Report Template (its questions) and may belong to a Reporting Cycle (a " +
+        "series of reports owed to one recipient) and to one of its Deadlines. Use it to find a Report's id, or to check " +
+        "whether one already exists before creating it. An Organisation Admin sees every Report of the Organisation; " +
+        "anyone else sees only the Reports they are an Editor or Reporter of. Returns the list envelope {page, page_size, " +
+        "page_count, total_count, data}; each Report has id, charity_id, name, recipient, writer ('self': people write it; " +
+        "'report_maker': Makerble ReportMaker writes the first draft), state {id, name} (e.g. To Do, In Progress), " +
+        "report_template, reporting_cycle and deadline (each {id, name}, the last two null when there is none), " +
+        "timeframe_from, timeframe_to, submission_deadline, editor_ids, reporter_ids, created_at and updated_at. Use " +
+        "makerble_get_report for the answers.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID; leave out for every Organisation the user belongs to" },
+          reporting_cycle_id: { type: "number", description: "Only the Reports of this Reporting Cycle" },
+          q: { type: "string", description: "Words in the name or the recipient" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Reports per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only Reports that changed after it, or whose answers did" },
+        },
+      },
+      handler: (p) => get("/reports", p),
+    },
+
+    {
+      name: "makerble_get_report",
+      description:
+        "Read one Report with every answer. Besides what makerble_list_reports gives, it has reporting_guidance, nuance, " +
+        "projects and albums (the work it covers), exclusive_focus_filter_data (the Contact filters it is limited to), " +
+        "editors and reporters ({id, name}), report_maker and answers. answers has one entry per question of the Report " +
+        "Template, in order, with the fields makerble_list_report_answers describes, plus source_story_ids (the stories " +
+        "ReportMaker drew on; read one with makerble_get_story) and chart_image_urls (links that work for an hour; read the " +
+        "Report again for new ones). report_maker says how far ReportMaker has got: writing, stalled (no progress for 30 " +
+        "minutes; start it again), in_progress, written and failed (numbers of answers). While writing is true, wait a " +
+        "minute and call this again. data_gaps lists what ReportMaker couldn't find in the data: tell the user. " +
+        "Returns 404 for a Report the user can't see.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Report ID, from makerble_list_reports" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => get(`/reports/${id}`),
+    },
+
+    {
+      name: "makerble_create_report",
+      description:
+        "Create a Report, as the Create a Report page does, from a Report Template (report_template_id, from " +
+        "makerble_list_report_templates) or from a Deadline of a Reporting Cycle (deadline_id, from " +
+        "makerble_get_reporting_cycle). A Deadline's name, template, timeframe, projects, albums, guidance and people are " +
+        "copied, and anything else you send replaces what was copied. Without a Deadline, give a name, a " +
+        "report_template_id, the timeframe, and the projects or albums it covers. writer 'report_maker' has Makerble " +
+        "ReportMaker, the AI report writer, start on the first draft straight away; 'self' (the default) leaves every answer " +
+        "for people, or you with makerble_update_report_answer, to write.\n\n" +
+        "Workflow for a report written by ReportMaker: 1. makerble_list_reports, to check it doesn't exist yet. 2. This " +
+        "tool with writer 'report_maker' (or, for a Report that exists, makerble_write_report_with_reportmaker). 3. " +
+        "makerble_get_report about once a minute until report_maker.writing is false; each answer's ai_status is then " +
+        "'written' or 'failed'. A question that only shows figures (makerble_data) has nothing to write and stays " +
+        "'not_requested'. 4. Go through the answers and data_gaps with the user, and use makerble_rewrite_report_answer for " +
+        "any to improve. ReportMaker is AI and can make mistakes, so ask the user to check it before it is submitted.\n\n" +
+        "Every id must belong to the Organisation. Requires an Organisation Admin; otherwise 404. Returns the Report as " +
+        "makerble_get_report does; a problem comes back as errors.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (charity) ID" },
+          deadline_id: { type: "number", description: "A Reporting Cycle's Deadline to copy the details from" },
+          report_template_id: { type: "number", description: "The Report Template; needed unless the Deadline has one" },
+          name: { type: "string", description: "e.g. 'Q1 2027 report'; needed without a Deadline" },
+          writer: { type: "string", enum: ["self", "report_maker"], description: "Who writes the first draft (default self)" },
+          recipient: { type: "string", description: "Who it is for, e.g. 'Comic Relief'. Left out: the Reporting Cycle's" },
+          reporting_cycle_id: { type: "number", description: "The Reporting Cycle it belongs to; not needed with a Deadline" },
+          timeframe_from: { type: "string", description: "YYYY-MM-DD, the first day it covers" },
+          timeframe_to: { type: "string", description: "YYYY-MM-DD, on or after timeframe_from" },
+          submission_deadline: { type: "string", description: "YYYY-MM-DD, when it is due" },
+          project_ids: { type: "array", items: { type: "number" }, description: "Work to include: projects" },
+          album_ids: { type: "array", items: { type: "number" }, description: "Work to include: albums (groups of projects)" },
+          reporting_guidance: { type: "string", description: "What the recipient asks the report to cover" },
+          nuance: { type: "string", description: "What the writer should bear in mind" },
+          editor_ids: { type: "array", items: { type: "number" }, description: "Colleagues (user ids) who may change the Report and start ReportMaker" },
+          reporter_ids: { type: "array", items: { type: "number" }, description: "Colleagues (user ids) who may write its answers" },
+          exclusive_focus_filter_data: { type: "object", description: "Exclusive Focus: the Contact filters the Report is limited to" },
+        },
+        required: ["charity_id"],
+      },
+      handler: (body) => post("/reports", body),
+    },
+
+    {
+      name: "makerble_write_report_with_reportmaker",
+      description:
+        "Have Makerble ReportMaker, the AI report writer, write every answer of a Report that already exists. It writes " +
+        "from the Organisation's own data in the background, a few minutes for a whole Report. Answers already there, " +
+        "including ones people wrote or edited, are replaced, so ask the user first if any are filled in; to redo one " +
+        "answer use makerble_rewrite_report_answer. Then call makerble_get_report about once a minute until " +
+        "report_maker.writing is false. When report_maker.stalled is true, this carries on with the answers still waiting. " +
+        "Requires an Organisation Admin or an Editor of the Report; a Reporter gets 403. Returns the Report; 422 when " +
+        "ReportMaker is still writing it.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "number", description: "The Report ID" } },
+        required: ["id"],
+      },
+      handler: ({ id }) => post(`/reports/${id}/report_maker`, {}),
+    },
+
+    {
+      name: "makerble_rewrite_report_answer",
+      description:
+        "Have Makerble ReportMaker write one answer of a Report again, leaving the others alone. With a brief it writes " +
+        "from that (Rewrite); without one it uses its last brief again (Try Again). The brief replaces the last one " +
+        "rather than adding to it, so read the last with makerble_list_report_answer_runs, change what the user wants " +
+        "changed and send the whole of it. The current answer is replaced once the new one is written: call " +
+        "makerble_get_report_answer until ai_status is 'written' or 'failed'. Requires an Editor or Reporter of the " +
+        "Report, or an Organisation Admin. Returns the answer, queued; 422 when it is already being written, hasn't been " +
+        "written yet (use makerble_write_report_with_reportmaker) or the brief is over 20,000 characters.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number", description: "The Report ID" },
+          question_id: { type: "number", description: "The answer's question_id, from makerble_get_report" },
+          brief: { type: "string", description: "The whole prompt to write from, up to 20,000 characters. Leave out to try again" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...body }) => post(`/reports/${report_id}/contents/${question_id}/rewrite`, body),
+    },
+
+    {
+      name: "makerble_list_report_answer_runs",
+      description:
+        "List each time ReportMaker has written one answer of a Report, oldest first (Refine the Prompt on Write the " +
+        "Content). Use it to read the last brief before makerble_rewrite_report_answer, or to see why an answer failed. " +
+        "Returns the list envelope; each run has id, trigger ('initial' or 'rewrite'), status (running, succeeded or " +
+        "failed), brief, triggered_by {id, name}, model_used, created_at, started_at and finished_at. For an Organisation " +
+        "Admin or an Editor of the Report it also has output (what ReportMaker returned, before anyone edited it), " +
+        "error_message, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens and cost.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          report_id: { type: "number", description: "The Report ID" },
+          question_id: { type: "number", description: "The answer's question_id, from makerble_get_report" },
+          page: { type: "number" },
+          per_page: { type: "number", description: "Runs per page (default 10, max 200)" },
+          last_synced_datetime: { type: "string", description: "ISO 8601; only runs that changed after it" },
+        },
+        required: ["report_id", "question_id"],
+      },
+      handler: ({ report_id, question_id, ...params }) => get(`/reports/${report_id}/contents/${question_id}/agent_runs`, params),
+    },
+
     {
       name: "makerble_list_report_answers",
       description:
@@ -13258,7 +13413,7 @@ export function buildTools(api) {
       inputSchema: {
         type: "object",
         properties: {
-          report_id: { type: "number", description: "The Report ID, e.g. from its page in Makerble" },
+          report_id: { type: "number", description: "The Report ID, from makerble_list_reports" },
           page: { type: "number" },
           per_page: { type: "number", description: "Answers per page (default 10, max 200)" },
         },
