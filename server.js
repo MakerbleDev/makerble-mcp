@@ -14,6 +14,7 @@
  *
  * Endpoints:
  *   GET  /          — health check
+ *   GET  /capabilities.json — each tool and the Makerble capabilities it belongs to, read daily by Makerble (CP-9785)
  *   GET  /connect   — self-service web UI for non-technical users to get their personal MCP URL
  *   POST /auth      — JSON endpoint called by the /connect page (email+password → token+URL)
  *   POST /mcp       — Streamable HTTP transport (MCP spec 2025-03-26), stateless
@@ -30,6 +31,7 @@ import express from "express";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { makeApiClient, buildTools, registerTools } from "./makerble-tools.js";
+import { CAPABILITY_LINKS } from "./capability-links.js";
 
 // ─── Config ───────────────────────────────────────────────────────────────────
 
@@ -199,6 +201,15 @@ app.get("/", (_req, res) => {
                  `(${Object.keys(ENV_CONFIG).join(" | ")}). Defaults to "${DEFAULT_ENV}".`,
     docs: "https://app.swaggerhub.com/apis/makerble/makerble-api/2.0.0",
   });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// /capabilities.json — which Makerble capability each tool belongs to (CP-9785)
+// ─────────────────────────────────────────────────────────────────────────────
+// Public, like the tool names themselves: it holds nothing about any organisation.
+
+app.get("/capabilities.json", (_req, res) => {
+  res.json({ tools: CAPABILITY_LINKS });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

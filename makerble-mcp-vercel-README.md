@@ -12,6 +12,7 @@ Non-technical users get their personal link from Makerble itself (**User Setting
 |---|---|
 | `server.js` | Express HTTP server — routing, auth, /connect page |
 | `makerble-tools.js` | All 508 Makerble API tool definitions |
+| `capability-links.js` | Which Makerble capability each tool belongs to. Add a line for every new tool; `npm test` checks it |
 | `package.json` | Dependencies |
 | `vercel.json` | Vercel routing config |
 | `.gitignore` | Keeps secrets and node_modules out of git |
