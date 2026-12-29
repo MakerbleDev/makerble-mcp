@@ -1,6 +1,6 @@
 /**
  * makerble-tools.js
- * All 508 Makerble MCP tool definitions.
+ * All 510 Makerble MCP tool definitions.
  * Imported by server.js and used by both transports (stdio & HTTP).
  */
 
@@ -11481,6 +11481,63 @@ export function buildTools(api) {
       },
       handler: ({ charity_id, object_type, mappings }) =>
         put(`/eventbrite_connection/mappings/${object_type}`, { charity_id, mappings }),
+    },
+
+    // ── Custom domains ────────────────────────────────────────────────────────
+    {
+      name: "makerble_list_custom_domains",
+      description:
+        "List an organisation's (Charity's) custom domains: its requests to run Makerble on its own web " +
+        "address, such as impact.your-brand.com, newest first. Use it to see how a request is going. Not for " +
+        "Makerble subdomains such as your-brand.makerble.com. Returns each domain, dns_provider, who asked " +
+        "and when, status and status_description (the status in words you can show the user). Statuses: " +
+        "requested (Makerble is reviewing it), approved (Makerble is waiting for the organisation's DNS " +
+        "record), live (people can use Makerble at this address), denied (Makerble can't set up this domain; " +
+        "they can contact support@makerble.com) and off (no longer used for Makerble). For approved, check " +
+        "with the user that the DNS record described in makerble_request_custom_domain is in place. Only an " +
+        "Organisation Admin of a paying organisation can use the custom domain tools. 'not-found' means " +
+        "custom domains aren't turned on in Makerble yet.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (Charity) ID" },
+          page: { type: "number" },
+          per_page: { type: "number" },
+          last_synced_datetime: { type: "string", description: "Only requests changed after this ISO 8601 time" },
+        },
+        required: ["charity_id"],
+      },
+      handler: (p) => get("/custom_domains", p),
+    },
+
+    {
+      name: "makerble_request_custom_domain",
+      description:
+        "Ask for an organisation to run Makerble on its own domain, such as impact.your-brand.com. This " +
+        "emails Makerble's team, who review it and email the organisation when the domain is ready, so " +
+        "confirm the domain with the user first and don't send the same one twice " +
+        "(makerble_list_custom_domains shows earlier requests). The domain needs a prefix: www.your-brand.com " +
+        "or impact.your-brand.com, not your-brand.com. It is refused while the organisation's Makerble " +
+        "subdomain is turned on, which an Organisation Admin turns off in Enterprise Settings. Tell the user " +
+        "to add this record with their DNS provider: Type CNAME; Name the first part of the address, such as " +
+        "impact; Value customers.makerble.com; TTL default or automatic; Proxy off. Warn them that if the " +
+        "address is already used for something else, such as a website, they should not change its DNS until " +
+        "the request is approved, or the address will stop working until Makerble is ready. Returns the " +
+        "request with status requested. Makerble's team approves, denies and turns off domains; there is no " +
+        "tool for that.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          charity_id: { type: "number", description: "The Organisation (Charity) ID" },
+          domain: { type: "string", description: "The domain with its prefix, e.g. 'impact.your-brand.com'" },
+          dns_provider: {
+            type: "string",
+            description: "Who the organisation manages its domain with, e.g. 'GoDaddy'. Leave out if unknown",
+          },
+        },
+        required: ["charity_id", "domain"],
+      },
+      handler: (custom_domain) => post("/custom_domains", { custom_domain }),
     },
 
     // ── Webhooks ──────────────────────────────────────────────────────────────
